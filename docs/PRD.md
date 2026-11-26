@@ -10,6 +10,7 @@ Collab Board is a Miro/Excalidraw-style whiteboard where several people draw sha
 
 **What changed from v1:**
 
+- **PartyServer instead of PartyKit.** The hosted PartyKit platform shut down in October 2026, so the realtime server runs as a Cloudflare Durable Object via PartyServer.
 - **Built mostly with AI, in vertical slices.** Code generation is fast; the real cost is integration debugging, verification across clients, and understanding the code well enough to defend it in interviews.
 - **Sync-first.** Every feature is built on the shared Yjs document from day one, never retrofitted onto a local-only editor.
 - **Smaller MVP.** Rotation, SVG export and the full accessibility shadow list are cut or reduced (see Scope).
@@ -90,7 +91,7 @@ Scope freezes once the build starts. Stretch items begin only after Phase 3 is d
 
 ## System architecture
 
-A static React client talks to one PartyKit room per board over a WebSocket; the Yjs document in each browser is the single source of truth, and the server only relays and stores it.
+A static React client talks to one PartyServer room (a Cloudflare Durable Object) per board over a WebSocket; the Yjs document in each browser is the single source of truth, and the server only relays and stores it.
 
 ```mermaid
 flowchart LR
@@ -102,7 +103,7 @@ flowchart LR
     Doc --> Index["Spatial index<br/>rbush, updated by observers"]
     Index --> Render["Render loop<br/>3 layers, dirty flags"]
   end
-  subgraph Server["PartyKit server"]
+  subgraph Server["Cloudflare Worker + Durable Object"]
     Room["WebSocket room<br/>relays doc + awareness"] --> Storage["Storage<br/>compacted doc snapshot"]
   end
   Doc <--> Room
@@ -118,12 +119,12 @@ Local input writes to the Yjs document; remote updates arrive through the room a
 | Rendering | Custom Canvas 2D | Three layers, dirty-flag rendering, `rbush` culling |
 | Local UI state | Zustand | Tool, viewport, selection; shared state lives in Yjs |
 | Sync | Yjs + awareness | CRDT, offline-first, per-user undo |
-| Realtime server | PartyKit | One room per board, `y-partykit` provider |
-| Persistence | `y-indexeddb` (client), PartyKit room storage (server) | Compacted snapshot on save |
+| Realtime server | PartyServer on Cloudflare Workers | One Durable Object per board, `y-partyserver` provider |
+| Persistence | `y-indexeddb` (client), Durable Object storage (server) | Compacted snapshot on save |
 | Styling | Tailwind + Radix primitives | Accessible toolbar and dialogs |
 | Libraries | `fractional-indexing`, `nanoid`, `rbush` | Z-order, ids, spatial index |
 | Testing | Vitest, fast-check, Playwright, axe | Unit, convergence, multi-client E2E, accessibility |
-| Deploy | Vercel or Cloudflare Pages (client), PartyKit (server) | Free tiers cover a demo |
+| Deploy | One Cloudflare Worker serves the client and the rooms | Free plan covers a demo |
 
 ## Data model and sync design
 
@@ -202,7 +203,7 @@ Each decision becomes a short README section, written when it is made, not at th
 | Undo | Y.UndoManager with tracked origin | Global undo, custom command log | Users expect to undo their own work only; origins give that for free |
 | Z-order | Fractional index field | Y.Array of ids | One-field writes merge cleanly; array reorders can duplicate entries |
 | Cursor sync | ~30 Hz throttle + interpolation | Send every move | Cuts bandwidth while keeping motion smooth at 10 users |
-| Server | PartyKit room per board | Self-hosted y-websocket, Hocuspocus | Fastest to deploy; persistence and compaction remain yours to explain |
+| Server | PartyServer Durable Object per board | Self-hosted y-websocket, Hocuspocus | One deploy for client and server; persistence and compaction remain yours to explain |
 | Document growth | Yjs GC on, server stores merged state | Keep full update log | Log grows unbounded; merged state keeps load time flat |
 | Sticky text | Plain string, last write on blur | Y.Text | Simultaneous typing in one note is rare; Y.Text is a clear next step |
 
@@ -212,7 +213,7 @@ Seven vertical slices in three phases, ordered by dependency. Each slice is depl
 
 ### Phase 1: Foundation
 
-1. **Sync skeleton.** Vite + React + TypeScript, PartyKit room per `/b/:id`, Yjs doc, two draggable rectangles on a canvas. Deploy client and server.
+1. **Sync skeleton.** Vite + React + TypeScript, PartyServer room per `/b/:id`, Yjs doc, two draggable rectangles on a canvas. Deploy to Cloudflare.
    - Done when: a rectangle dragged in tab A moves in tab B on the live URL.
 2. **Canvas core.** Math module with tests, viewport pan and zoom, render loop with dirty flags, FSM, select and move, Y.UndoManager with local origin, fractional z-index.
    - Done when: pan/zoom feel smooth and undo in tab A never touches tab B's edits.
@@ -291,6 +292,6 @@ The convergence and offline tests go in when their slice lands (slice 2 and slic
 **Open questions from v1, resolved**
 
 1. **Custom canvas or Konva/Pixi?** Custom Canvas 2D. Rects, ellipses, lines and text are manageable, and culling and layering are the interview story.
-2. **PartyKit or self-managed server?** PartyKit. Deployment is not what the project demonstrates.
+2. **PartyKit or self-managed server?** PartyServer on your own Cloudflare account. The hosted PartyKit platform shut down in October 2026; PartyServer is its successor and keeps deployment to one command.
 3. **Collaborative text in v1?** No. Plain string now, Y.Text as stretch.
 4. **Landing page or straight to board?** Straight to a new board from `/`, plus a seeded demo board linked from the README, with a hint to open it in a second tab.
