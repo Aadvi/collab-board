@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { nanoid } from "nanoid";
 import { connectBoard, type Board } from "../doc/board";
+import type { CanvasController, EditorSnapshot } from "../engine/controller";
 import { BoardCanvas } from "./BoardCanvas";
-import { TopBar } from "./TopBar";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toolbar } from "./Toolbar";
-import type { CanvasController } from "../engine/controller";
+import { ToolPalette } from "./ToolPalette";
+import { TopBar } from "./TopBar";
 
 const BOARD_PATH = /^\/b\/([A-Za-z0-9_-]{6,32})\/?$/;
 
@@ -30,20 +32,52 @@ function useBoard(boardId: string): Board | null {
   return board;
 }
 
+const emptySnapshot: EditorSnapshot = {
+  zoom: 1,
+  tool: "select",
+  selection: [],
+  canUndo: false,
+  canRedo: false,
+};
+const noSubscription = () => () => {};
+
+/** Opens the shortcut sheet with `?`, unless the person is typing. */
+function useShortcutSheet(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable=true]")) return;
+      if (event.key === "?" && !event.metaKey && !event.ctrlKey) {
+        event.preventDefault();
+        setOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  return [open, setOpen];
+}
+
 export function App() {
   const [boardId] = useState(resolveBoardId);
   const board = useBoard(boardId);
   // A state setter is stable, so passing it doesn't remount the canvas.
   const [controller, setController] = useState<CanvasController | null>(null);
+  const snapshot = useSyncExternalStore(
+    controller?.subscribe ?? noSubscription,
+    controller?.getSnapshot ?? (() => emptySnapshot),
+  );
+  const [shortcutsOpen, setShortcutsOpen] = useShortcutSheet();
 
   return (
     <main className="app">
       {board && <BoardCanvas board={board} onController={setController} />}
       <TopBar board={board} />
-      <Toolbar controller={controller} />
-      <p className="hint">
-        Scroll or hold Space and drag to pan. Pinch, or Ctrl/{"\u2318"} + scroll, to zoom.
-      </p>
+      <ToolPalette controller={controller} active={snapshot.tool} />
+      <Toolbar controller={controller} snapshot={snapshot} onShowShortcuts={() => setShortcutsOpen(true)} />
+      <p className="hint">Pick a tool on the left, or press ? for shortcuts.</p>
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </main>
   );
 }

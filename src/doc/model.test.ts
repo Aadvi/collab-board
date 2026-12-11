@@ -21,7 +21,7 @@ function twoUsers() {
 }
 
 const pos = (m: BoardModel, id: string) => {
-  const r = m.readRects().find((r) => r.id === id);
+  const r = m.readObjects().find((r) => r.id === id);
   return r ? { x: r.x, y: r.y } : undefined;
 };
 
@@ -30,7 +30,7 @@ describe("seeding", () => {
     const { a } = twoUsers();
     expect(a.undoManager.canUndo()).toBe(false);
     a.undo();
-    expect(a.readRects()).toHaveLength(2);
+    expect(a.readObjects()).toHaveLength(2);
   });
 
   it("converges when both users seed an empty board at once", () => {
@@ -40,8 +40,8 @@ describe("seeding", () => {
     b.seedIfEmpty();
     Y.applyUpdate(a.doc, Y.encodeStateAsUpdate(b.doc));
     Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
-    expect(a.readRects()).toEqual(b.readRects());
-    expect(a.readRects()).toHaveLength(2);
+    expect(a.readObjects()).toEqual(b.readObjects());
+    expect(a.readObjects()).toHaveLength(2);
   });
 });
 
@@ -82,7 +82,7 @@ describe("per-user undo", () => {
     const { a, b } = twoUsers();
     a.moveTo(new Map([["seed-a", { x: 10, y: 20 }]]));
     b.doc.transact(() => b.objects.get("seed-a")?.set("fill", "#000000"));
-    const rect = a.readRects().find((r) => r.id === "seed-a");
+    const rect = a.readObjects().find((r) => r.id === "seed-a");
     expect(rect).toMatchObject({ x: 10, y: 20, fill: "#000000" });
   });
 
@@ -98,7 +98,7 @@ describe("per-user undo", () => {
 });
 
 describe("z-order", () => {
-  const order = (m: BoardModel) => m.readRects().map((r) => r.id);
+  const order = (m: BoardModel) => m.readObjects().map((r) => r.id);
 
   it("bring to front and send to back", () => {
     const { a, b } = twoUsers();
@@ -130,5 +130,84 @@ describe("z-order", () => {
 
     expect(order(a)).toEqual(order(b));
     expect(order(a)).toHaveLength(2);
+  });
+});
+
+describe("creating, editing and deleting", () => {
+  const sticky = {
+    type: "sticky" as const,
+    x: 0,
+    y: 0,
+    w: 200,
+    h: 200,
+    fill: "#FFE88C",
+    stroke: "transparent",
+    text: "",
+  };
+
+  it("creates objects on top, visible to the other user", () => {
+    const { a, b } = twoUsers();
+    const id = a.create(sticky);
+    expect(b.readObjects().at(-1)?.id).toBe(id);
+  });
+
+  it("undo removes a created object, redo brings it back", () => {
+    const { a, b } = twoUsers();
+    const id = a.create(sticky);
+    a.undo();
+    expect(b.readObject(id)).toBeNull();
+    a.redo();
+    expect(b.readObject(id)).not.toBeNull();
+  });
+
+  it("undo restores a deleted object with all its fields", () => {
+    const { a, b } = twoUsers();
+    const id = a.create({ ...sticky, text: "keep me" });
+    a.delete([id]);
+    expect(b.readObject(id)).toBeNull();
+    a.undo();
+    expect(b.readObject(id)).toMatchObject({ type: "sticky", text: "keep me", w: 200 });
+  });
+
+  it("resizing is one undo step when grouped as a gesture", () => {
+    const { a } = twoUsers();
+    a.beginEdit();
+    for (let w = 230; w <= 400; w += 10) a.setBounds("seed-b", { x: 440, y: 230, w, h: 170 });
+    a.endEdit();
+    a.undo();
+    expect(a.readObject("seed-b")).toMatchObject({ w: 170, h: 170 });
+  });
+
+  it("duplicates above everything, offset, with new ids", () => {
+    const { a, b } = twoUsers();
+    const [copy] = a.duplicate(["seed-a"], { x: 24, y: 24 });
+    expect(copy).toBeDefined();
+    const dup = b.readObject(copy ?? "");
+    expect(dup).toMatchObject({ type: "sticky", x: 164, y: 174, text: "Double-click to edit me" });
+    expect(b.readObjects().at(-1)?.id).toBe(copy);
+  });
+
+  it("text edits from two users converge on one value", () => {
+    const a = new BoardModel(new Y.Doc());
+    a.seedIfEmpty();
+    const b = new BoardModel(new Y.Doc());
+    Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
+
+    // Both type in the same note before seeing each other's change.
+    a.setText("seed-a", "from A");
+    b.setText("seed-a", "from B");
+    Y.applyUpdate(a.doc, Y.encodeStateAsUpdate(b.doc));
+    Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
+
+    expect(a.readObject("seed-a")?.text).toBe(b.readObject("seed-a")?.text);
+    expect(["from A", "from B"]).toContain(a.readObject("seed-a")?.text);
+  });
+
+  it("reads objects written before shape types existed as rectangles", () => {
+    const m = new BoardModel(new Y.Doc());
+    const legacy = new Y.Map<unknown>();
+    for (const [k, v] of Object.entries({ x: 1, y: 2, w: 3, h: 4, fill: "#fff" })) legacy.set(k, v);
+    m.objects.set("old", legacy);
+    expect(m.readObject("old")).toMatchObject({ type: "rect", z: "", text: "" });
   });
 });

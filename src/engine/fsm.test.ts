@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DRAG_THRESHOLD, idle, transition, type GestureEvent, type GestureState } from "./fsm";
+import type { BoardObject } from "../doc/types";
+import { DRAG_THRESHOLD, idle, transition, type Effect, type GestureEvent, type GestureState } from "./fsm";
 
-const positions = new Map([
-  ["a", { x: 100, y: 100 }],
-  ["b", { x: 300, y: 100 }],
-]);
+function obj(id: string, x: number, y: number): BoardObject {
+  return { id, type: "rect", x, y, w: 100, h: 60, z: "a0", fill: "#fff", stroke: "#000", text: "" };
+}
+const objects = [obj("a", 100, 100), obj("b", 300, 100)];
 
 function down(overrides: Partial<Extract<GestureEvent, { type: "down" }>> = {}): GestureEvent {
   return {
@@ -14,30 +15,34 @@ function down(overrides: Partial<Extract<GestureEvent, { type: "down" }>> = {}):
     world: { x: 10, y: 10 },
     button: 0,
     shift: false,
+    tool: "select",
     spaceHeld: false,
     hitId: null,
+    handle: null,
     selection: [],
-    positions,
+    objects,
     ...overrides,
   };
 }
 
-const move = (x: number, y: number, pointerId = 1): GestureEvent => ({
+const move = (x: number, y: number, pointerId = 1, shift = false): GestureEvent => ({
   type: "move",
   pointerId,
   screen: { x, y },
   world: { x, y },
+  shift,
 });
 const up = (x: number, y: number): GestureEvent => ({
   type: "up",
   pointerId: 1,
   screen: { x, y },
   world: { x, y },
+  shift: false,
 });
 
 function run(events: GestureEvent[], start: GestureState = idle) {
   let state = start;
-  const effects = [];
+  const effects: Effect[] = [];
   for (const e of events) {
     const t = transition(state, e);
     state = t.state;
@@ -47,9 +52,9 @@ function run(events: GestureEvent[], start: GestureState = idle) {
 }
 
 describe("selection", () => {
-  it("clicking empty canvas clears the selection", () => {
+  it("pressing empty canvas clears the selection and starts a selection box", () => {
     const { state, effects } = run([down({ selection: ["a"] })]);
-    expect(state.kind).toBe("idle");
+    expect(state.kind).toBe("boxSelecting");
     expect(effects).toContainEqual({ type: "select", ids: [] });
   });
 
@@ -101,7 +106,7 @@ describe("dragging", () => {
   it("ends the edit on release", () => {
     const { state, effects } = run([down({ hitId: "a" }), move(40, 40), up(50, 60)]);
     expect(state.kind).toBe("idle");
-    expect(effects.at(-2)).toEqual({ type: "endEdit" });
+    expect(effects.at(-1)).toEqual({ type: "endEdit" });
   });
 
   it("cancel puts objects back where they started", () => {
@@ -127,5 +132,87 @@ describe("panning", () => {
 
   it("middle button pans", () => {
     expect(run([down({ button: 1 })]).state.kind).toBe("panning");
+  });
+});
+
+describe("box select", () => {
+  it("selects objects entirely inside the box", () => {
+    const { effects } = run([down({ screen: { x: 90, y: 90 }, world: { x: 90, y: 90 } }), move(210, 170)]);
+    expect(effects.filter((e) => e.type === "select").at(-1)).toEqual({ type: "select", ids: ["a"] });
+    expect(effects).toContainEqual({ type: "marquee", box: { x: 90, y: 90, w: 120, h: 80 } });
+  });
+
+  it("a click on empty canvas never selects", () => {
+    const { state, effects } = run([down(), move(11, 10), up(11, 10)]);
+    expect(state.kind).toBe("idle");
+    expect(effects.filter((e) => e.type === "select")).toEqual([{ type: "select", ids: [] }]);
+  });
+
+  it("Shift adds to the existing selection", () => {
+    const { effects } = run([
+      down({ shift: true, selection: ["b"], screen: { x: 90, y: 90 }, world: { x: 90, y: 90 } }),
+      move(210, 170),
+    ]);
+    expect(effects.filter((e) => e.type === "select").at(-1)).toEqual({ type: "select", ids: ["b", "a"] });
+  });
+
+  it("Esc restores the selection from before the box", () => {
+    const { effects } = run([down({ shift: true, selection: ["b"] }), move(400, 400), { type: "cancel" }]);
+    expect(effects.at(-1)).toEqual({ type: "select", ids: ["b"] });
+    expect(effects).toContainEqual({ type: "marquee", box: null });
+  });
+});
+
+describe("drawing", () => {
+  it("a shape tool draws instead of selecting", () => {
+    const { state, effects } = run([down({ tool: "rect", hitId: "a" })]);
+    expect(state.kind).toBe("drawing");
+    expect(effects).toEqual([{ type: "beginEdit" }]);
+  });
+
+  it("reports the drag and finishes on release", () => {
+    const { state, effects } = run([down({ tool: "ellipse" }), move(60, 50), up(80, 70)]);
+    expect(state.kind).toBe("idle");
+    const draws = effects.filter((e) => e.type === "draw");
+    expect(draws.at(-1)).toMatchObject({ tool: "ellipse", current: { x: 80, y: 70 }, dragged: true, done: true });
+    expect(effects.at(-1)).toEqual({ type: "endEdit" });
+  });
+
+  it("a click without dragging still creates a shape", () => {
+    const { effects } = run([down({ tool: "sticky" }), up(10, 10)]);
+    expect(effects.find((e) => e.type === "draw")).toMatchObject({ dragged: false, done: true });
+  });
+
+  it("Esc while drawing removes the draft", () => {
+    const { effects } = run([down({ tool: "rect" }), move(80, 80), { type: "cancel" }]);
+    expect(effects.slice(-2)).toEqual([{ type: "cancelDraw" }, { type: "endEdit" }]);
+  });
+});
+
+describe("resizing", () => {
+  it("a handle of the selected object starts a resize, even over another object", () => {
+    const { state } = run([down({ selection: ["a"], handle: "se", hitId: "b" })]);
+    expect(state.kind).toBe("resizing");
+  });
+
+  it("handles only count for a single selection", () => {
+    const { state } = run([down({ selection: ["a", "b"], handle: "se", hitId: "a" })]);
+    expect(state.kind).toBe("pressing");
+  });
+
+  it("resizes from the original geometry and ends the edit", () => {
+    const { effects } = run([down({ selection: ["a"], handle: "e" }), move(260, 999), up(300, 999)]);
+    const last = effects.filter((e) => e.type === "setBounds").at(-1);
+    expect(last).toEqual({ type: "setBounds", id: "a", bounds: { x: 100, y: 100, w: 200, h: 60 } });
+    expect(effects.at(-1)).toEqual({ type: "endEdit" });
+  });
+
+  it("Esc puts the original size back", () => {
+    const { effects } = run([down({ selection: ["a"], handle: "e" }), move(400, 0), { type: "cancel" }]);
+    expect(effects).toContainEqual({
+      type: "setBounds",
+      id: "a",
+      bounds: { x: 100, y: 100, w: 100, h: 60 },
+    });
   });
 });

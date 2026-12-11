@@ -114,8 +114,9 @@ body,
 
 .hint {
   position: absolute;
-  left: 12px;
-  top: 64px;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
   margin: 0;
   max-width: calc(100% - 24px);
   padding: 6px 12px;
@@ -146,6 +147,8 @@ body,
   transform: translateX(-50%);
   display: flex;
   gap: 4px;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -154,6 +157,7 @@ body,
 
 .toolbar-group {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 2px;
 }
@@ -221,4 +225,129 @@ body,
   .hint {
     display: none;
   }
+}
+
+/* Tool palette: vertical, left edge */
+.tool-palette {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.tool-palette .tool-button {
+  position: relative;
+  width: 38px;
+  height: 38px;
+}
+
+.tool-palette .tool-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #e6ecfd;
+}
+
+.tool-key {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ink-quiet);
+}
+
+/* Text editing overlay: positioned and sized by the canvas controller */
+.text-editor {
+  position: absolute;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  background: transparent;
+  color: var(--ink);
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* Keyboard shortcut sheet */
+.shortcuts {
+  width: min(920px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.shortcuts::backdrop {
+  background: rgba(27, 34, 48, 0.28);
+}
+
+.shortcuts-body {
+  padding: 20px 24px 24px;
+}
+
+.shortcuts-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.shortcuts h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.shortcuts-groups {
+  display: grid;
+  grid-template-columns: 0.8fr 1.4fr 1.1fr;
+  gap: 8px 28px;
+}
+
+@media (max-width: 760px) {
+  .shortcuts-groups {
+    grid-template-columns: 1fr;
+  }
+}
+
+.shortcuts h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-quiet);
+}
+
+.shortcuts dl {
+  margin: 0;
+}
+
+.shortcut-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--surface);
+}
+
+.shortcut-row dt {
+  color: var(--ink);
+}
+
+.shortcut-row dd {
+  margin: 0;
+  color: var(--ink-quiet);
+  text-align: right;
+  white-space: nowrap;
 }
