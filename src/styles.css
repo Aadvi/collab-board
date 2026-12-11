@@ -115,7 +115,7 @@ body,
 .hint {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  top: 64px;
   margin: 0;
   max-width: calc(100% - 24px);
   padding: 6px 12px;
@@ -131,5 +131,94 @@ body,
   }
   .status {
     font-size: 13px;
+  }
+}
+
+.board-canvas:focus {
+  outline: none;
+}
+
+/* Bottom toolbar: history, stacking order, zoom */
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolbar-group + .toolbar-group {
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+}
+
+.tool-button,
+.zoom-readout {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tool-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+
+.zoom-readout {
+  min-width: 52px;
+  height: 34px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-button:hover:not(:disabled),
+.zoom-readout:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.tool-button:disabled,
+.zoom-readout:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.tool-button:focus-visible,
+.zoom-readout:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon .fill {
+  fill: currentColor;
+  fill-opacity: 0.15;
+}
+
+@media (max-width: 640px) {
+  .hint {
+    display: none;
   }
 }

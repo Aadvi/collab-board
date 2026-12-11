@@ -3,6 +3,8 @@ import { nanoid } from "nanoid";
 import { connectBoard, type Board } from "../doc/board";
 import { BoardCanvas } from "./BoardCanvas";
 import { TopBar } from "./TopBar";
+import { Toolbar } from "./Toolbar";
+import type { CanvasController } from "../engine/controller";
 
 const BOARD_PATH = /^\/b\/([A-Za-z0-9_-]{6,32})\/?$/;
 
@@ -31,12 +33,17 @@ function useBoard(boardId: string): Board | null {
 export function App() {
   const [boardId] = useState(resolveBoardId);
   const board = useBoard(boardId);
+  // A state setter is stable, so passing it doesn't remount the canvas.
+  const [controller, setController] = useState<CanvasController | null>(null);
 
   return (
     <main className="app">
-      {board && <BoardCanvas board={board} />}
+      {board && <BoardCanvas board={board} onController={setController} />}
       <TopBar board={board} />
-      <p className="hint">Open this link in a second tab, then drag a shape to watch it sync.</p>
+      <Toolbar controller={controller} />
+      <p className="hint">
+        Scroll or hold Space and drag to pan. Pinch, or Ctrl/{"\u2318"} + scroll, to zoom.
+      </p>
     </main>
   );
 }
