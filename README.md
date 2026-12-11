@@ -2,7 +2,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 1, slice 2 — canvas core.** Pan, zoom, selection, per-user undo and z-order, synced live between browser tabs.
+> 🚧 In development. Current stage: **Phase 2, slice 3 — tools and editing.** Draw rectangles, ellipses, lines, arrows, sticky notes and text; resize, box-select, duplicate and delete, all synced live with per-user undo.
 
 ## Highlights (planned)
 
@@ -61,7 +61,14 @@ npm test
 
 | Action | Input |
 | --- | --- |
-| Select, add to selection | Click, Shift+click |
+| Tools: select, rectangle, ellipse, line, arrow, sticky note, text | V, R, O, L, A, S, T |
+| Draw a shape | Drag with a tool, or click for a default size (Shift: square / 45°) |
+| Edit a sticky note or text | Double-click or Enter; Esc to finish |
+| Add text anywhere | Double-click empty canvas, or the T tool |
+| Resize | Drag a handle (Shift on a corner keeps the aspect ratio) |
+| Select, add to selection | Click, Shift+click, or drag a box on empty canvas |
+| Duplicate, delete, select all | Ctrl/⌘+D, Delete, Ctrl/⌘+A |
+| All shortcuts | ? |
 | Move | Drag a shape (moves the whole selection) |
 | Pan | Scroll, Space+drag, or middle-button drag |
 | Zoom | Pinch, Ctrl/⌘+scroll, Ctrl/⌘ + `+` / `-`, Ctrl/⌘+0 for 100% |
@@ -85,23 +92,28 @@ Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.wor
 
 ```text
 server/index.ts           Worker entry and the Board Durable Object (Yjs room)
-src/app/                  React shell: App, top bar, toolbar, canvas mount
-src/doc/model.ts          Shared document: reads, moves, z-order, per-user undo (tested)
+src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet
+src/doc/types.ts          Object types and shape defaults
+src/doc/model.ts          Shared document: create, move, resize, text, delete, duplicate, z-order, per-user undo (tested)
 src/doc/board.ts          Connects a model to its room on the sync server
-src/engine/fsm.ts         Pure gesture state machine: select, drag, pan (tested)
-src/engine/controller.ts  Canvas render loop, input, camera; outside React
-src/engine/math/          Pure geometry and viewport transforms (tested)
+src/engine/fsm.ts         Pure gesture state machine: select, drag, pan, draw, resize, box select (tested)
+src/engine/controller.ts  Canvas render loop, tools, input, camera; outside React
+src/engine/painters.ts    One painter per shape type, text wrapping
+src/engine/textEditor.ts  Textarea overlay for editing sticky notes and text
+src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize (tested)
 docs/PRD.md               Product requirements and architecture
 ```
 
 ## Roadmap
 
-- [ ] Phase 1: Foundation — sync skeleton ✓, canvas core *(in review)*
-- [ ] Phase 2: Product — tools, presence, persistence and offline
+- [x] Phase 1: Foundation — sync skeleton, canvas core
+- [ ] Phase 2: Product — tools *(in review)*, presence, persistence and offline
 - [ ] Phase 3: Proof and polish — performance benchmark, accessibility, tests, demo
 
 ## Known limitations (so far)
 
 - Boards live in server memory only; a board resets once everyone leaves. Persistence arrives in slice 5.
-- Shapes can't be created, resized or deleted yet; tools arrive in slice 3.
+- Sticky-note text is last-write-wins when two people edit the same note at once (collaborative text is a stretch goal).
+- Resize handles appear for a single selection only; a multi-selection can be moved but not resized.
+- No rotation, by design (see the PRD's scope).
 - Canvas objects aren't reachable by keyboard yet; that arrives with the accessibility pass.
