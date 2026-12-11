@@ -2,7 +2,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 1, slice 1 — sync skeleton.** Two rectangles that sync live between browser tabs.
+> 🚧 In development. Current stage: **Phase 1, slice 2 — canvas core.** Pan, zoom, selection, per-user undo and z-order, synced live between browser tabs.
 
 ## Highlights (planned)
 
@@ -36,7 +36,7 @@ React · TypeScript · Vite · Canvas 2D · Yjs · PartyServer · Cloudflare Wor
 
 ## Run locally
 
-Requires Node.js 20 or newer.
+Requires Node.js 22 or newer (run `nvm use`).
 
 ```bash
 npm install
@@ -50,6 +50,25 @@ npm run dev          # client on http://localhost:5173
 ```
 
 Open http://localhost:5173. You'll be redirected to a new board at `/b/<id>`. Open the same URL in a second tab and drag a shape.
+
+Run the tests:
+
+```bash
+npm test
+```
+
+### Controls
+
+| Action | Input |
+| --- | --- |
+| Select, add to selection | Click, Shift+click |
+| Move | Drag a shape (moves the whole selection) |
+| Pan | Scroll, Space+drag, or middle-button drag |
+| Zoom | Pinch, Ctrl/⌘+scroll, Ctrl/⌘ + `+` / `-`, Ctrl/⌘+0 for 100% |
+| Fit to content | Shift+1 |
+| Undo, redo (your own edits only) | Ctrl/⌘+Z, Ctrl/⌘+Shift+Z |
+| Bring to front, send to back | `]`, `[` |
+| Clear selection, cancel a drag | Esc |
 
 ## Deploy
 
@@ -66,20 +85,23 @@ Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.wor
 
 ```text
 server/index.ts           Worker entry and the Board Durable Object (Yjs room)
-src/app/                  React shell: App, top bar, canvas mount
-src/doc/board.ts          Yjs document, provider, read/write helpers
-src/engine/controller.ts  Canvas render loop, pointer input, drag
-src/engine/math/          Pure geometry (hit-testing)
+src/app/                  React shell: App, top bar, toolbar, canvas mount
+src/doc/model.ts          Shared document: reads, moves, z-order, per-user undo (tested)
+src/doc/board.ts          Connects a model to its room on the sync server
+src/engine/fsm.ts         Pure gesture state machine: select, drag, pan (tested)
+src/engine/controller.ts  Canvas render loop, input, camera; outside React
+src/engine/math/          Pure geometry and viewport transforms (tested)
 docs/PRD.md               Product requirements and architecture
 ```
 
 ## Roadmap
 
-- [ ] Phase 1: Foundation — sync skeleton *(in progress)*, canvas core
+- [ ] Phase 1: Foundation — sync skeleton ✓, canvas core *(in review)*
 - [ ] Phase 2: Product — tools, presence, persistence and offline
 - [ ] Phase 3: Proof and polish — performance benchmark, accessibility, tests, demo
 
-## Known limitations (slice 1)
+## Known limitations (so far)
 
 - Boards live in server memory only; a board resets once everyone leaves. Persistence arrives in slice 5.
-- Pointer only; keyboard support arrives with the accessibility pass.
+- Shapes can't be created, resized or deleted yet; tools arrive in slice 3.
+- Canvas objects aren't reachable by keyboard yet; that arrives with the accessibility pass.
