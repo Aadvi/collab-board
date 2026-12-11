@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board, ConnectionStatus } from "../doc/board";
+import { PresenceBar } from "./PresenceBar";
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: "Connecting",
@@ -53,6 +54,7 @@ export function TopBar({ board }: { board: Board | null }) {
         <span className="wordmark">Collab Board</span>
       </div>
       <div className="panel">
+        <PresenceBar presence={board?.presence ?? null} />
         <span className="status" data-status={status} role="status">
           <span className="status-dot" aria-hidden="true" />
           {STATUS_LABEL[status]}

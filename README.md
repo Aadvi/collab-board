@@ -2,7 +2,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 2, slice 3 — tools and editing.** Draw rectangles, ellipses, lines, arrows, sticky notes and text; resize, box-select, duplicate and delete, all synced live with per-user undo.
+> 🚧 In development. Current stage: **Phase 2, slice 4 — presence.** Live cursors with names, everyone's selections in their color, typing indicators and a list of who's on the board, on top of drawing tools with per-user undo.
 
 ## Highlights (planned)
 
@@ -69,6 +69,7 @@ npm test
 | Select, add to selection | Click, Shift+click, or drag a box on empty canvas |
 | Duplicate, delete, select all | Ctrl/⌘+D, Delete, Ctrl/⌘+A |
 | All shortcuts | ? |
+| Change your name and color | Click your name at the top right |
 | Move | Drag a shape (moves the whole selection) |
 | Pan | Scroll, Space+drag, or middle-button drag |
 | Zoom | Pinch, Ctrl/⌘+scroll, Ctrl/⌘ + `+` / `-`, Ctrl/⌘+0 for 100% |
@@ -95,19 +96,20 @@ server/index.ts           Worker entry and the Board Durable Object (Yjs room)
 src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet
 src/doc/types.ts          Object types and shape defaults
 src/doc/model.ts          Shared document: create, move, resize, text, delete, duplicate, z-order, per-user undo (tested)
-src/doc/board.ts          Connects a model to its room on the sync server
+src/doc/board.ts          Connects a model and presence to the board's room on the sync server
 src/engine/fsm.ts         Pure gesture state machine: select, drag, pan, draw, resize, box select (tested)
 src/engine/controller.ts  Canvas render loop, tools, input, camera; outside React
 src/engine/painters.ts    One painter per shape type, text wrapping
 src/engine/textEditor.ts  Textarea overlay for editing sticky notes and text
 src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize (tested)
+src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
 docs/PRD.md               Product requirements and architecture
 ```
 
 ## Roadmap
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
-- [ ] Phase 2: Product — tools *(in review)*, presence, persistence and offline
+- [ ] Phase 2: Product — tools, presence *(in review)*, persistence and offline
 - [ ] Phase 3: Proof and polish — performance benchmark, accessibility, tests, demo
 
 ## Known limitations (so far)

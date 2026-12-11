@@ -14,7 +14,7 @@ export function BoardCanvas({ board, onController }: Props) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const controller = new CanvasController(canvas, board.model);
+    const controller = new CanvasController(canvas, board.model, board.presence);
     onController(controller);
     return () => {
       onController(null);
