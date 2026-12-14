@@ -38,6 +38,7 @@ export const icons = {
   minus: <path d="M6 12h12" />,
   plus: <path d="M6 12h12M12 6v12" />,
   fit: <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />,
+  download: <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" />,
   keyboard: (
     <>
       <rect x="3" y="6" width="18" height="12" rx="2" />

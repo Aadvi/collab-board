@@ -10,7 +10,8 @@ export class CursorSmoother {
   private readonly cursors = new Map<number, { at: Point; target: Point }>();
 
   /**
-   * @param halfLife ms for the cursor to cover half the remaining distance.
+   * @param halfLife ms for the cursor to cover half the remaining distance;
+   *   0 turns smoothing off (cursors jump), for people who prefer reduced motion.
    * @param snapDistance jumps longer than this (world units) are not animated.
    */
   constructor(
@@ -21,7 +22,7 @@ export class CursorSmoother {
   /** Records the latest known position. A cursor seen for the first time appears in place. */
   setTarget(id: number, target: Point) {
     const cursor = this.cursors.get(id);
-    if (!cursor || Math.hypot(target.x - cursor.at.x, target.y - cursor.at.y) > this.snapDistance) {
+    if (!cursor || this.halfLife <= 0 || Math.hypot(target.x - cursor.at.x, target.y - cursor.at.y) > this.snapDistance) {
       this.cursors.set(id, { at: { ...target }, target: { ...target } });
       return;
     }
@@ -39,6 +40,7 @@ export class CursorSmoother {
 
   /** Advances every cursor by `dt` ms. Returns true while any cursor is still moving. */
   step(dt: number): boolean {
+    if (this.halfLife <= 0) return false;
     const keep = Math.pow(0.5, Math.max(0, dt) / this.halfLife);
     let moving = false;
     for (const cursor of this.cursors.values()) {

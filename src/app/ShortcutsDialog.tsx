@@ -19,6 +19,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["Square shapes, 45° lines", "Hold Shift while drawing"],
       ["Bring to front, send to back", "], ["],
       ["Undo, redo (your own edits)", `${MOD}Z, ${MOD}Shift+Z`],
+      ["Export as PNG", `${MOD}Shift+E`],
     ],
   },
   {
@@ -31,7 +32,18 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["Cancel, deselect", "Esc"],
     ],
   },
+  {
+    title: "Keyboard only",
+    rows: [
+      ["Move between shapes", "Tab, Shift+Tab"],
+      ["Move the selected shape", "Arrows (Shift: 10×)"],
+      ["Add a shape with the chosen tool", "Enter"],
+    ],
+  },
 ];
+
+/** Groups per column, so the short ones stack instead of leaving gaps. */
+const COLUMNS = [["Tools"], ["Editing"], ["View", "Keyboard only"]];
 
 type Props = { open: boolean; onClose(): void };
 
@@ -65,18 +77,22 @@ export function ShortcutsDialog({ open, onClose }: Props) {
           </button>
         </header>
         <div className="shortcuts-groups">
-          {GROUPS.map((group) => (
-            <section key={group.title}>
-              <h3>{group.title}</h3>
-              <dl>
-                {group.rows.map(([action, keys]) => (
-                  <div key={action} className="shortcut-row">
-                    <dt>{action}</dt>
-                    <dd>{keys}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
+          {COLUMNS.map((column) => (
+            <div key={column.join()}>
+              {GROUPS.filter((g) => column.includes(g.title)).map((group) => (
+                <section key={group.title}>
+                  <h3>{group.title}</h3>
+                  <dl>
+                    {group.rows.map(([action, keys]) => (
+                      <div key={action} className="shortcut-row">
+                        <dt>{action}</dt>
+                        <dd>{keys}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
           ))}
         </div>
       </div>

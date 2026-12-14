@@ -10,7 +10,7 @@ export const PRESENCE_COLORS = [
   "#12A594", // teal
   "#0090FF", // blue
   "#6E56CF", // violet
-  "#D6409F", // pink
+  "#C2298A", // pink
 ] as const;
 
 const ADJECTIVES = [
@@ -23,6 +23,29 @@ const ANIMALS = [
 ];
 
 export const MAX_NAME_LENGTH = 24;
+
+const DARK_TEXT = "#111827";
+const LIGHT_TEXT = "#FFFFFF";
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** WCAG contrast ratio between two #rrggbb colours (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+/** White or near-black, whichever reads better on a person's colour (initials, name tags). */
+export function textColorOn(background: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(background)) return LIGHT_TEXT;
+  return contrastRatio(background, LIGHT_TEXT) >= contrastRatio(background, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
+}
 /** A name the person picked themselves: shared by all their tabs. */
 const CHOSEN_KEY = "collab-board:identity";
 /** This tab's identity, so a reload keeps the same name and color. */

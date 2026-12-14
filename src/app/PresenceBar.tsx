@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Peer, Presence } from "../presence/presence";
-import { cleanName, initials, MAX_NAME_LENGTH, PRESENCE_COLORS, saveIdentity } from "../presence/identity";
+import { cleanName, initials, MAX_NAME_LENGTH, PRESENCE_COLORS, saveIdentity, textColorOn } from "../presence/identity";
 
 const MAX_AVATARS = 4;
 const noSubscription = () => () => {};
@@ -8,7 +8,7 @@ const NO_PEERS: readonly Peer[] = [];
 
 function Avatar({ name, color, you }: { name: string; color: string; you?: boolean }) {
   return (
-    <span className={you ? "avatar avatar-you" : "avatar"} style={{ background: color }} title={you ? `${name} (you)` : name}>
+    <span className={you ? "avatar avatar-you" : "avatar"} style={{ background: color, color: textColorOn(color) }} title={you ? `${name} (you)` : name}>
       {initials(name)}
     </span>
   );

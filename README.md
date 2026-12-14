@@ -4,7 +4,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 3, slice 7 — performance.** A 5,000-shape benchmark, measured before and after an R-tree scene index, three canvas layers and lighter zoomed-out drawing. Builds on CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
+> 🚧 In development. Current stage: **Phase 3, slice 8 — export and accessibility.** PNG export of the board or the selection, keyboard control of shapes, screen-reader announcements and automated WCAG checks in CI. Builds on the 5,000-shape performance work, CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
 
 ## Highlights (planned)
 
@@ -84,7 +84,19 @@ Before the first `npm run e2e`, install the test browser once with `npx playwrig
 | Fit to content | Shift+1 |
 | Undo, redo (your own edits only) | Ctrl/⌘+Z, Ctrl/⌘+Shift+Z |
 | Bring to front, send to back | `]`, `[` |
+| Export as PNG (board or selection, 1×–3×) | Ctrl/⌘+Shift+E, or the download button |
+| Move between shapes (board focused) | Tab, Shift+Tab |
+| Move the selected shape | Arrow keys (Shift: 10 px) |
+| Add a shape without the mouse | Pick a tool, then Enter |
 | Clear selection, cancel a drag | Esc |
+
+## Accessibility
+
+- **Keyboard:** Tab into the board, then Tab and Shift+Tab move through shapes in reading order (top to bottom, left to right), panning them into view. Arrow keys move the selection, Enter edits text, Delete removes, Esc clears. A tool plus Enter adds a shape in the middle of the view. Tab past the last shape leaves the board, so focus is never trapped.
+- **Screen readers:** the canvas is labelled with how to use it, and a live region reads out what happens: "Sticky note: "Plan". 2 of 14.", "Rectangle added", "3 shapes deleted", "Undone", "Grace joined". Moving through shapes with Tab, with each one read out, works on boards with thousands of shapes, where a separate hidden list of every shape would not.
+- **Visible focus** on the board and every control. Initials and name tags pick white or dark text for at least 4.5:1 contrast on every presence colour.
+- **Reduced motion:** with the system setting on, other people's cursors jump instead of gliding.
+- **Checked automatically:** axe (WCAG 2.2 AA) runs over the board and its dialogs in the browser tests, alongside a keyboard-only test that adds, finds, moves, edits and deletes shapes.
 
 ## Performance
 
@@ -127,7 +139,7 @@ Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.wor
 ```text
 server/index.ts           Worker entry and the Board Durable Object (Yjs room, saves the board)
 server/storage.ts         Board snapshot in Durable Object SQLite storage, split into chunks (tested)
-src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet
+src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet, export dialog, screen-reader announcer
 src/doc/types.ts          Object types and shape defaults
 src/doc/model.ts          Shared document: create, move, resize, text, delete, duplicate, z-order, per-user undo (tested)
 src/doc/board.ts          Connects a model to its room on the sync server and its local copy in IndexedDB
@@ -136,13 +148,15 @@ src/doc/offline.test.ts   Property tests: offline edits from several people alwa
 src/engine/fsm.ts         Pure gesture state machine: select, drag, pan, draw, resize, box select (tested)
 src/engine/controller.ts  Canvas render loop (three layers), tools, input, camera; outside React
 src/engine/scene.ts       Cached shapes with an R-tree, for drawing and hit-testing (tested)
+src/engine/export.ts      PNG export: area, size limits, off-screen render (tested)
+src/engine/describe.ts    Words for screen readers, keyboard reading order (tested)
 src/engine/painters.ts    One painter per shape type, text wrapping
 src/engine/textEditor.ts  Textarea overlay for editing sticky notes and text
 src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize (tested)
 src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
 src/bench/                Benchmark page (/bench.html): generated board, scripted gestures, frame times
 scripts/bench.mjs         Runs the benchmark headless and saves results to bench/
-e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts
+e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts, accessibility, export
 .github/workflows/ci.yml  CI: typecheck, unit tests and build, then the browser tests
 docs/PRD.md               Product requirements and architecture
 ```
@@ -151,7 +165,7 @@ docs/PRD.md               Product requirements and architecture
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
 - [x] Phase 2: Product — tools, presence, persistence and offline
-- [ ] Phase 3: Proof and polish — CI and browser tests, performance *(in review)*, export, accessibility, hardening, deploy, demo
+- [ ] Phase 3: Proof and polish — CI and browser tests, performance, export and accessibility *(in review)*, hardening, deploy, demo
 
 ## Known limitations (so far)
 
@@ -159,4 +173,3 @@ docs/PRD.md               Product requirements and architecture
 - Sticky-note text is last-write-wins when two people edit the same note at once (collaborative text is a stretch goal).
 - Resize handles appear for a single selection only; a multi-selection can be moved but not resized.
 - No rotation, by design (see the PRD's scope).
-- Canvas objects aren't reachable by keyboard yet; that arrives with the accessibility pass.

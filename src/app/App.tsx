@@ -2,7 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { nanoid } from "nanoid";
 import { connectBoard, type Board } from "../doc/board";
 import type { CanvasController, EditorSnapshot } from "../engine/controller";
+import { Announcer } from "./Announcer";
 import { BoardCanvas } from "./BoardCanvas";
+import { ExportDialog } from "./ExportDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toolbar } from "./Toolbar";
 import { ToolPalette } from "./ToolPalette";
@@ -41,6 +43,22 @@ const emptySnapshot: EditorSnapshot = {
 };
 const noSubscription = () => () => {};
 
+/** Opens the export dialog with Ctrl/Cmd+Shift+E. */
+function useExportShortcut(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  return [open, setOpen];
+}
+
 /** Opens the shortcut sheet with `?`, unless the person is typing. */
 function useShortcutSheet(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
@@ -69,15 +87,29 @@ export function App() {
     controller?.getSnapshot ?? (() => emptySnapshot),
   );
   const [shortcutsOpen, setShortcutsOpen] = useShortcutSheet();
+  const [exportOpen, setExportOpen] = useExportShortcut();
 
   return (
     <main className="app">
       {board && <BoardCanvas board={board} onController={setController} />}
       <TopBar board={board} />
       <ToolPalette controller={controller} active={snapshot.tool} />
-      <Toolbar controller={controller} snapshot={snapshot} onShowShortcuts={() => setShortcutsOpen(true)} />
+      <Toolbar
+        controller={controller}
+        snapshot={snapshot}
+        onShowShortcuts={() => setShortcutsOpen(true)}
+        onExport={() => setExportOpen(true)}
+      />
       <p className="hint">Pick a tool on the left, or press ? for shortcuts.</p>
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ExportDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        controller={controller}
+        boardId={boardId}
+        selected={snapshot.selection.length}
+      />
+      <Announcer controller={controller} presence={board?.presence ?? null} />
     </main>
   );
 }

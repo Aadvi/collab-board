@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanName, initials, isIdentity, randomIdentity } from "./identity";
+import { cleanName, contrastRatio, initials, isIdentity, PRESENCE_COLORS, randomIdentity, textColorOn } from "./identity";
 import { Presence, readPeer, type AwarenessLike } from "./presence";
 import { CursorSmoother } from "./smoothing";
 import { throttle } from "./throttle";
@@ -55,6 +55,20 @@ describe("identity", () => {
   it("makes initials", () => {
     expect(initials("Quick Otter")).toBe("QO");
     expect(initials("ada")).toBe("AD");
+  });
+});
+
+describe("readable text on presence colours", () => {
+  it("every palette colour gets text with at least 4.5:1 contrast", () => {
+    for (const color of PRESENCE_COLORS) {
+      expect(contrastRatio(color, textColorOn(color)), color).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("picks dark text on light colours and white on dark ones", () => {
+    expect(textColorOn("#FFE88C")).toBe("#111827");
+    expect(textColorOn("#1B2230")).toBe("#FFFFFF");
+    expect(textColorOn("not a colour")).toBe("#FFFFFF");
   });
 });
 
@@ -239,6 +253,14 @@ describe("cursor smoothing", () => {
     b.step(16);
     b.step(16);
     expect(a.position(1)?.x).toBeCloseTo(b.position(1)?.x ?? 0, 6);
+  });
+
+  it("jumps straight to each position when smoothing is off (reduced motion)", () => {
+    const s = new CursorSmoother(0);
+    s.setTarget(1, { x: 0, y: 0 });
+    s.setTarget(1, { x: 100, y: 40 });
+    expect(s.position(1)).toEqual({ x: 100, y: 40 });
+    expect(s.step(16)).toBe(false);
   });
 
   it("snaps across very long jumps and forgets people who left", () => {

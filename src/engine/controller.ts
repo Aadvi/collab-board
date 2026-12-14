@@ -30,11 +30,14 @@ import {
   zoomAt,
   type Viewport,
 } from "./math/viewport";
+import { describeMany, describeShape, readingOrder, SHAPE_NAMES } from "./describe";
+import { planExport, renderExport, canvasToPng, type ExportOptions, type ExportPlan } from "./export";
 import { drawHoverOutline, drawLowDetail, drawObject, LOW_DETAIL_PX, measureTextHeight, textPadding, TEXT } from "./painters";
 import { SceneIndex } from "./scene";
 import { TextEditor } from "./textEditor";
 import { canvasTheme as theme } from "./theme";
 import type { Peer, Presence } from "../presence/presence";
+import { textColorOn } from "../presence/identity";
 import { CursorSmoother } from "../presence/smoothing";
 import { throttle } from "../presence/throttle";
 
@@ -134,7 +137,11 @@ export class CanvasController {
 
   // Presence: other people's cursors and selections.
   private peers: readonly Peer[] = [];
-  private readonly smoother = new CursorSmoother();
+  // People who ask their system for less motion get cursors that jump instead of glide.
+  private readonly smoother = new CursorSmoother(prefersReducedMotion() ? 0 : 40);
+  /** Arrow keys held down: the nudges so far form one undo step. */
+  private nudging = false;
+  private readonly announceListeners = new Set<(message: string) => void>();
   private lastFrame = 0;
   /** Last pointer position over the canvas, so pans and zooms can resend the board position under it. */
   private lastPointer: Point | null = null;
@@ -232,6 +239,16 @@ export class CanvasController {
 
   getSnapshot = (): EditorSnapshot => this.snapshot;
 
+  /** Short messages for screen readers ("Rectangle added"), shown in a live region. */
+  subscribeAnnouncements = (listener: (message: string) => void) => {
+    this.announceListeners.add(listener);
+    return () => this.announceListeners.delete(listener);
+  };
+
+  private announce(message: string) {
+    for (const listener of this.announceListeners) listener(message);
+  }
+
   private publish() {
     const next = this.buildSnapshot();
     const prev = this.snapshot;
@@ -272,13 +289,17 @@ export class CanvasController {
   undo() {
     if (this.gesture.kind !== "idle") return;
     this.editor.commit();
+    if (!this.model.undoManager.canUndo()) return;
     this.model.undo();
+    this.announce("Undone");
   }
 
   redo() {
     if (this.gesture.kind !== "idle") return;
     this.editor.commit();
+    if (!this.model.undoManager.canRedo()) return;
     this.model.redo();
+    this.announce("Redone");
   }
 
   bringToFront() {
@@ -291,19 +312,119 @@ export class CanvasController {
 
   deleteSelection() {
     if (this.gesture.kind !== "idle" || this.selection.length === 0) return;
+    const removed = this.selectedObjects();
     this.model.delete(this.selection);
     this.setSelection([]);
+    this.announce(describeMany(removed, "deleted"));
   }
 
   duplicateSelection() {
     if (this.gesture.kind !== "idle" || this.selection.length === 0) return;
+    const copied = this.selectedObjects();
     this.setSelection(this.model.duplicate(this.selection, DUPLICATE_OFFSET));
+    this.announce(describeMany(copied, "duplicated"));
   }
 
   selectAll() {
     if (this.gesture.kind !== "idle") return;
     this.tool = "select";
-    this.setSelection(this.scene.all().map((o) => o.id));
+    const all = this.scene.all();
+    this.setSelection(all.map((o) => o.id));
+    this.announce(all.length === 1 ? "1 shape selected" : `All ${all.length} shapes selected`);
+  }
+
+  /** Whether anything is selected, for choosing what an export covers. */
+  get selectionSize(): number {
+    return this.selection.length;
+  }
+
+  /**
+   * Renders the board, or just the selection, to a PNG. Returns null when
+   * there's nothing to export. The image never includes cursors or handles.
+   */
+  async exportPng(options: ExportOptions & { selectionOnly: boolean }): Promise<{ blob: Blob; plan: ExportPlan } | null> {
+    this.editor.commit();
+    const objects = options.selectionOnly ? [...this.selectedObjects()].sort(comparePaintOrder) : this.scene.all();
+    const plan = planExport(objects, options.scale);
+    if (!plan) return null;
+    const blob = await canvasToPng(renderExport(objects, plan, options.background));
+    this.announce(options.selectionOnly ? "Selection exported as PNG" : "Board exported as PNG");
+    return { blob, plan };
+  }
+
+  private selectedObjects(): BoardObject[] {
+    return this.selection.map((id) => this.scene.get(id)).filter((o): o is BoardObject => o !== null);
+  }
+
+  /**
+   * Keyboard focus through shapes in reading order (Tab / Shift+Tab while the
+   * board has focus). Returns false at either end, so Tab can leave the board
+   * instead of trapping focus.
+   */
+  private focusNextShape(direction: 1 | -1): boolean {
+    const order = readingOrder(this.scene.all());
+    if (order.length === 0) return false;
+    const current = this.selection.length === 1 ? order.findIndex((o) => o.id === this.selection[0]) : -1;
+    if (current === -1 && direction === -1) return false;
+    const next = current === -1 ? 0 : current + direction;
+    if (next < 0 || next >= order.length) {
+      this.setSelection([]);
+      return false;
+    }
+    const obj = order[next]!;
+    this.setSelection([obj.id]);
+    this.scrollIntoView(obj);
+    this.announce(`${describeShape(obj)}. ${next + 1} of ${order.length}.`);
+    return true;
+  }
+
+  /** Pans so a shape is on screen, if it isn't already. */
+  private scrollIntoView(obj: BoardObject) {
+    const b = boundsOf(obj);
+    const view = visibleWorldBox(this.view, this.width, this.height);
+    const margin = 40 / this.view.zoom;
+    const inside = b.x >= view.x + margin && b.y >= view.y + margin && b.x + b.w <= view.x + view.w - margin && b.y + b.h <= view.y + view.h - margin;
+    if (inside) return;
+    this.setView({
+      ...this.view,
+      x: b.x + b.w / 2 - this.width / 2 / this.view.zoom,
+      y: b.y + b.h / 2 - this.height / 2 / this.view.zoom,
+    });
+  }
+
+  /** Arrow keys move the selection by a pixel, or 10 with Shift; holding a key is one undo step. */
+  private nudge(dx: number, dy: number) {
+    const selected = this.selectedObjects();
+    if (selected.length === 0) return;
+    if (!this.nudging) {
+      this.model.beginEdit();
+      this.nudging = true;
+    }
+    this.model.moveTo(new Map(selected.map((o) => [o.id, { x: o.x + dx, y: o.y + dy }])));
+  }
+
+  private endNudge() {
+    if (!this.nudging) return;
+    this.nudging = false;
+    this.model.endEdit();
+  }
+
+  /** Enter with a shape tool: add one at the centre of the view, for keyboard users. */
+  private createAtCentre(tool: Exclude<Tool, "select">) {
+    const centre = screenToWorld(this.view, this.center());
+    if (tool === "text") {
+      this.tool = "select";
+      this.publish();
+      this.editNewText(centre, DEFAULT_SIZE.text.w);
+      return;
+    }
+    const bounds = boundsFromClick(tool, centre);
+    const id = this.model.create({ type: tool, ...bounds, ...shapeDefaults[tool], text: "" });
+    this.tool = "select";
+    this.setSelection([id]);
+    this.updateCursor();
+    this.announce(`${SHAPE_NAMES[tool]} added`);
+    if (tool === "sticky") this.editObject(id);
   }
 
   zoomIn() {
@@ -390,6 +511,7 @@ export class CanvasController {
         ...shapeDefaults.text,
       });
       this.setSelection([id]);
+      this.announce("Text added");
       return;
     }
 
@@ -664,6 +786,7 @@ export class CanvasController {
       this.tool = "select";
       this.flushWrites();
       this.setSelection([id]);
+      this.announce(`${SHAPE_NAMES[tool]} added`);
       // A new sticky note goes straight into typing; endEdit (next effect) closes the
       // create step first, so the text becomes its own undo step.
       if (tool === "sticky") queueMicrotask(() => this.editObject(id));
@@ -829,13 +952,36 @@ export class CanvasController {
       this.setTool(tool);
       return;
     }
+    const onBoard = event.target === this.canvas || event.target === document.body;
     switch (key) {
+      case "tab":
+        if (event.target === this.canvas && this.focusNextShape(event.shiftKey ? -1 : 1)) {
+          event.preventDefault();
+        }
+        break;
+      case "arrowleft":
+      case "arrowright":
+      case "arrowup":
+      case "arrowdown": {
+        if (!onBoard || this.gesture.kind !== "idle" || this.selection.length === 0) break;
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = key === "arrowleft" ? -step : key === "arrowright" ? step : 0;
+        const dy = key === "arrowup" ? -step : key === "arrowdown" ? step : 0;
+        this.nudge(dx, dy);
+        break;
+      }
       case "delete":
       case "backspace":
         event.preventDefault();
         this.deleteSelection();
         break;
       case "enter": {
+        if (this.tool !== "select" && onBoard) {
+          event.preventDefault();
+          this.createAtCentre(this.tool);
+          break;
+        }
         const only = this.selection.length === 1 ? this.selection[0] : undefined;
         if (only) {
           event.preventDefault();
@@ -852,7 +998,10 @@ export class CanvasController {
       case "escape":
         if (this.gesture.kind !== "idle") this.dispatch({ type: "cancel" });
         else if (this.tool !== "select") this.setTool("select");
-        else if (this.selection.length > 0) this.setSelection([]);
+        else if (this.selection.length > 0) {
+          this.setSelection([]);
+          this.announce("Selection cleared");
+        }
         break;
     }
   };
@@ -889,6 +1038,7 @@ export class CanvasController {
   }
 
   private onKeyUp = (event: KeyboardEvent) => {
+    if (event.key.startsWith("Arrow")) this.endNudge();
     if (event.code === "Space" && this.spaceHeld) {
       this.spaceHeld = false;
       this.updateCursor();
@@ -897,6 +1047,7 @@ export class CanvasController {
 
   private onWindowBlur = () => {
     this.spaceHeld = false;
+    this.endNudge();
     this.onPointerCancel();
     this.updateCursor();
   };
@@ -1080,7 +1231,7 @@ export class CanvasController {
     ctx.roundRect(Math.round(x), Math.round(y), w, h, 6);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = textColorOn(color);
     ctx.textBaseline = "middle";
     ctx.fillText(text, Math.round(x) + 7, Math.round(y) + h / 2 + 0.5);
     ctx.restore();
@@ -1149,6 +1300,10 @@ export class CanvasController {
     ctx.fillStyle = theme.gridDot;
     ctx.fill(dots);
   }
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function expand(box: Box, margin: number): Box {

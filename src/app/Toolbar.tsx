@@ -29,9 +29,10 @@ type Props = {
   controller: CanvasController | null;
   snapshot: EditorSnapshot;
   onShowShortcuts(): void;
+  onExport(): void;
 };
 
-export function Toolbar({ controller, snapshot, onShowShortcuts }: Props) {
+export function Toolbar({ controller, snapshot, onShowShortcuts, onExport }: Props) {
   const hasSelection = snapshot.selection.length > 0;
   const ready = controller !== null;
 
@@ -81,6 +82,9 @@ export function Toolbar({ controller, snapshot, onShowShortcuts }: Props) {
         </ToolButton>
       </div>
       <div className="toolbar-group">
+        <ToolButton label="Export as PNG" shortcut={`${MOD}Shift+E`} disabled={!ready} onClick={onExport}>
+          <Icon>{icons.download}</Icon>
+        </ToolButton>
         <ToolButton label="Keyboard shortcuts" shortcut="?" onClick={onShowShortcuts}>
           <Icon>{icons.keyboard}</Icon>
         </ToolButton>

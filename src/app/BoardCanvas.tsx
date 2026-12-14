@@ -27,7 +27,9 @@ export function BoardCanvas({ board, onController }: Props) {
       ref={canvasRef}
       className="board-canvas"
       tabIndex={0}
-      aria-label="Whiteboard. Drag shapes to move them; hold Space and drag, or scroll, to pan."
+      role="application"
+      aria-roledescription="whiteboard"
+      aria-label="Whiteboard. Tab and Shift+Tab move between shapes, arrow keys move the selected shape, Enter edits its text, Delete removes it. Pick a tool and press Enter to add a shape. Press ? for all shortcuts."
     />
   );
 }

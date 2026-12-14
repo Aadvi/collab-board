@@ -146,6 +146,69 @@ body,
   outline: none;
 }
 
+/* Keyboard focus on the board: an inset ring, so it isn't hidden by the screen edge. */
+.board-canvas:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* Read by screen readers, invisible on screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.shortcuts.export-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.export-field {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.export-field legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-quiet);
+}
+
+.export-field label,
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.export-scales {
+  display: flex;
+  gap: 16px;
+}
+
+.export-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #b42318;
+}
+
+.export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
 /* Bottom toolbar: history, stacking order, zoom */
 .toolbar {
   position: absolute;
