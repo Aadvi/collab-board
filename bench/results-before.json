@@ -1,0 +1,246 @@
+{
+  "label": "before",
+  "date": "2026-12-14T19:12:18.507Z",
+  "results": [
+    {
+      "n": 1000,
+      "peers": 10,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.107 Safari/537.36",
+      "width": 1280,
+      "height": 800,
+      "dpr": 1,
+      "scenarios": [
+        {
+          "name": "Idle, 10 cursors moving",
+          "fps": 58,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 2,
+          "workP95": 5.1,
+          "workMax": 13.5,
+          "slowFrames": 6
+        },
+        {
+          "name": "Hover across the board",
+          "fps": 60,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 1.8,
+          "workP95": 4.1,
+          "workMax": 11.1,
+          "slowFrames": 0
+        },
+        {
+          "name": "Pan at 100%",
+          "fps": 58,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 1.9,
+          "workP95": 5,
+          "workMax": 11.8,
+          "slowFrames": 5
+        },
+        {
+          "name": "Zoom in and out",
+          "fps": 40.1,
+          "frameP50": 16.7,
+          "frameP95": 50,
+          "workP50": 3.9,
+          "workP95": 6.5,
+          "workMax": 24.4,
+          "slowFrames": 48
+        },
+        {
+          "name": "Drag one shape",
+          "fps": 58.7,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 2.3,
+          "workP95": 4.8,
+          "workMax": 10.3,
+          "slowFrames": 4
+        },
+        {
+          "name": "Drag 49 shapes",
+          "fps": 59.7,
+          "frameP50": 16.7,
+          "frameP95": 16.7,
+          "workP50": 2.1,
+          "workP95": 5.5,
+          "workMax": 11.6,
+          "slowFrames": 1
+        },
+        {
+          "name": "All 1,000 in view, pan",
+          "fps": 48.1,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 4.4,
+          "workP95": 8.8,
+          "workMax": 21.8,
+          "slowFrames": 35
+        }
+      ]
+    },
+    {
+      "n": 5000,
+      "peers": 10,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.107 Safari/537.36",
+      "width": 1280,
+      "height": 800,
+      "dpr": 1,
+      "scenarios": [
+        {
+          "name": "Idle, 10 cursors moving",
+          "fps": 58.7,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 4.4,
+          "workP95": 8.9,
+          "workMax": 15.9,
+          "slowFrames": 3
+        },
+        {
+          "name": "Hover across the board",
+          "fps": 58.7,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 3.9,
+          "workP95": 7.8,
+          "workMax": 18.2,
+          "slowFrames": 4
+        },
+        {
+          "name": "Pan at 100%",
+          "fps": 57,
+          "frameP50": 16.7,
+          "frameP95": 16.8,
+          "workP50": 4.2,
+          "workP95": 9.4,
+          "workMax": 17.9,
+          "slowFrames": 9
+        },
+        {
+          "name": "Zoom in and out",
+          "fps": 21,
+          "frameP50": 33.3,
+          "frameP95": 100,
+          "workP50": 7.4,
+          "workP95": 25.7,
+          "workMax": 47.4,
+          "slowFrames": 39
+        },
+        {
+          "name": "Drag one shape",
+          "fps": 54.7,
+          "frameP50": 16.7,
+          "frameP95": 33.3,
+          "workP50": 5.5,
+          "workP95": 10.9,
+          "workMax": 20.9,
+          "slowFrames": 16
+        },
+        {
+          "name": "Drag 49 shapes",
+          "fps": 53,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 6.2,
+          "workP95": 14.6,
+          "workMax": 25,
+          "slowFrames": 18
+        },
+        {
+          "name": "All 5,000 in view, pan",
+          "fps": 11.9,
+          "frameP50": 83.3,
+          "frameP95": 116.7,
+          "workP50": 20.4,
+          "workP95": 36.4,
+          "workMax": 46.6,
+          "slowFrames": 36
+        }
+      ]
+    },
+    {
+      "n": 10000,
+      "peers": 10,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.107 Safari/537.36",
+      "width": 1280,
+      "height": 800,
+      "dpr": 1,
+      "scenarios": [
+        {
+          "name": "Idle, 10 cursors moving",
+          "fps": 54.4,
+          "frameP50": 16.7,
+          "frameP95": 33.3,
+          "workP50": 7.8,
+          "workP95": 15.1,
+          "workMax": 30.7,
+          "slowFrames": 17
+        },
+        {
+          "name": "Hover across the board",
+          "fps": 51.1,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 6.3,
+          "workP95": 12.1,
+          "workMax": 35.4,
+          "slowFrames": 22
+        },
+        {
+          "name": "Pan at 100%",
+          "fps": 52,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 6.9,
+          "workP95": 12.7,
+          "workMax": 33,
+          "slowFrames": 21
+        },
+        {
+          "name": "Zoom in and out",
+          "fps": 18.3,
+          "frameP50": 49.9,
+          "frameP95": 116.6,
+          "workP50": 12.8,
+          "workP95": 36,
+          "workMax": 54.8,
+          "slowFrames": 41
+        },
+        {
+          "name": "Drag one shape",
+          "fps": 50.4,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 8.9,
+          "workP95": 17.4,
+          "workMax": 37.1,
+          "slowFrames": 24
+        },
+        {
+          "name": "Drag 49 shapes",
+          "fps": 46.1,
+          "frameP50": 16.7,
+          "frameP95": 33.4,
+          "workP50": 10.2,
+          "workP95": 18.1,
+          "workMax": 35.6,
+          "slowFrames": 41
+        },
+        {
+          "name": "All 10,000 in view, pan",
+          "fps": 5.6,
+          "frameP50": 183.3,
+          "frameP95": 216.7,
+          "workP50": 143.4,
+          "workP95": 184.2,
+          "workMax": 188.1,
+          "slowFrames": 17
+        }
+      ]
+    }
+  ]
+}

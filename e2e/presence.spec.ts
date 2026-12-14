@@ -55,7 +55,7 @@ test.describe("presence", () => {
     await a.page.mouse.move(600, 400);
     await a.page.mouse.move(602, 402);
     await expectColor(b.page, { x: 604, y: 409 }, color, { r: 3 });
-    await a.page.locator("canvas").dispatchEvent("pointerleave");
+    await a.page.locator("canvas.board-canvas").dispatchEvent("pointerleave");
     await expectColor(b.page, { x: 604, y: 409 }, color, { r: 3, present: false });
   });
 

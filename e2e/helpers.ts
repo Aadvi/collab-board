@@ -63,16 +63,25 @@ export async function expectStatus(page: Page, status: string, timeout = 15_000)
   await expect(page.locator(".status")).toHaveAttribute("data-status", status, { timeout });
 }
 
-/** Canvas pixels in a (2r+1)² square around a point, in CSS pixels. */
+/**
+ * Pixels in a (2r+1)² square around a point (CSS pixels), as the person sees
+ * them: the board's stacked canvas layers composited bottom to top.
+ */
 export async function pixelsNear(page: Page, x: number, y: number, r = 0): Promise<RGB[]> {
   return page.evaluate(
     ({ x, y, r }) => {
-      const canvas = document.querySelector("canvas")!;
+      const layers = [...document.querySelectorAll<HTMLCanvasElement>("canvas.board-canvas, canvas.board-layer")];
       const d = devicePixelRatio;
-      const data = canvas.getContext("2d")!.getImageData((x - r) * d, (y - r) * d, (2 * r + 1) * d, (2 * r + 1) * d).data;
-      const out: [number, number, number][] = [];
-      for (let i = 0; i < data.length; i += 4) out.push([data[i]!, data[i + 1]!, data[i + 2]!]);
-      return out;
+      const size = Math.max(1, Math.round((2 * r + 1) * d));
+      const out = document.createElement("canvas");
+      out.width = size;
+      out.height = size;
+      const ctx = out.getContext("2d")!;
+      for (const layer of layers) ctx.drawImage(layer, (x - r) * d, (y - r) * d, size, size, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+      const pixels: [number, number, number][] = [];
+      for (let i = 0; i < data.length; i += 4) pixels.push([data[i]!, data[i + 1]!, data[i + 2]!]);
+      return pixels;
     },
     { x, y, r },
   );

@@ -1,4 +1,4 @@
-import type { BoardModel, Bounds } from "../doc/model";
+import { comparePaintOrder, type BoardModel, type Bounds } from "../doc/model";
 import { hasText, isLinear, shapeDefaults, type BoardObject, type Tool } from "../doc/types";
 import {
   idle,
@@ -16,7 +16,6 @@ import {
   DEFAULT_SIZE,
   handleAt,
   handlePositions,
-  hitTestTopmost,
   lineEnd,
   type Handle,
 } from "./math/shapes";
@@ -31,7 +30,8 @@ import {
   zoomAt,
   type Viewport,
 } from "./math/viewport";
-import { drawObject, measureTextHeight, textPadding, TEXT } from "./painters";
+import { drawHoverOutline, drawLowDetail, drawObject, LOW_DETAIL_PX, measureTextHeight, textPadding, TEXT } from "./painters";
+import { SceneIndex } from "./scene";
 import { TextEditor } from "./textEditor";
 import { canvasTheme as theme } from "./theme";
 import type { Peer, Presence } from "../presence/presence";
@@ -86,13 +86,33 @@ type Editing = { id: string } | { id: null; at: Point; width: number };
  * editing and the render loop. Lives outside React so pointer moves never trigger
  * a React render; the shell reads a small snapshot through `subscribe`/`getSnapshot`.
  */
+const NO_IDS: ReadonlySet<string> = new Set();
+
 export class CanvasController {
+  /**
+   * Three stacked canvases, each repainted only when its own content changes:
+   * - base (the canvas from React, which also receives input): grid and shapes
+   * - active: the shapes you're dragging, resizing or drawing right now
+   * - overlay: hover, selections, handles, box select, other people's cursors
+   * So a moving cursor repaints only the overlay, and a drag repaints only the
+   * dragged shapes, instead of the whole board every frame.
+   */
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly activeCanvas: HTMLCanvasElement;
+  private readonly activeCtx: CanvasRenderingContext2D;
+  private readonly overlayCanvas: HTMLCanvasElement;
+  private readonly overlayCtx: CanvasRenderingContext2D;
+  private readonly scene: SceneIndex;
+  private readonly unsubscribeScene: () => void;
+  private baseDirty = true;
+  private activeDirty = true;
+  private overlayDirty = true;
+  /** Shapes drawn on the active layer instead of the base. */
+  private activeIds: ReadonlySet<string> = NO_IDS;
   private readonly resizeObserver: ResizeObserver;
   private readonly listeners = new Set<() => void>();
   private readonly editor: TextEditor;
   private frame = 0;
-  private dirty = true;
   private dpr = 1;
   private width = 0;
   private height = 0;
@@ -121,6 +141,13 @@ export class CanvasController {
   private readonly sendCursor = throttle((p: Point | null) => this.presence?.setCursor(p), CURSOR_SEND_INTERVAL);
   private unsubscribePresence: (() => void) | null = null;
 
+  /**
+   * Called after every animation frame with the milliseconds spent on this
+   * frame's work (document writes and repainting), and whether it repainted.
+   * Used by the benchmark page; unset in the app.
+   */
+  onFrame: ((workMs: number, rendered: boolean) => void) | null = null;
+
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly model: BoardModel,
@@ -129,11 +156,14 @@ export class CanvasController {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("This browser does not support the Canvas 2D API.");
     this.ctx = ctx;
+    [this.activeCanvas, this.activeCtx] = createLayer(canvas);
+    [this.overlayCanvas, this.overlayCtx] = createLayer(this.activeCanvas);
     this.editor = new TextEditor(canvas.parentElement ?? document.body);
+    this.scene = new SceneIndex(model);
     this.snapshot = this.buildSnapshot();
 
     // Local and remote edits both arrive here, so they share one render path.
-    model.objects.observeDeep(this.onDocChange);
+    this.unsubscribeScene = this.scene.subscribe(this.onSceneChange);
     model.undoManager.on("stack-item-added", this.onHistoryChange);
     model.undoManager.on("stack-item-popped", this.onHistoryChange);
     model.undoManager.on("stack-cleared", this.onHistoryChange);
@@ -171,7 +201,10 @@ export class CanvasController {
     this.presence?.setEditing(null);
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
-    this.model.objects.unobserveDeep(this.onDocChange);
+    this.unsubscribeScene();
+    this.scene.destroy();
+    this.activeCanvas.remove();
+    this.overlayCanvas.remove();
     this.model.undoManager.off("stack-item-added", this.onHistoryChange);
     this.model.undoManager.off("stack-item-popped", this.onHistoryChange);
     this.model.undoManager.off("stack-cleared", this.onHistoryChange);
@@ -270,7 +303,7 @@ export class CanvasController {
   selectAll() {
     if (this.gesture.kind !== "idle") return;
     this.tool = "select";
-    this.setSelection(this.model.readObjects().map((o) => o.id));
+    this.setSelection(this.scene.all().map((o) => o.id));
   }
 
   zoomIn() {
@@ -286,7 +319,7 @@ export class CanvasController {
   }
 
   fitToContent() {
-    const box = unionBoxes(this.model.readObjects().map(boundsOf));
+    const box = unionBoxes(this.scene.all().map(boundsOf));
     if (!box) return;
     this.setView(fitToBox(box, this.width, this.height));
   }
@@ -294,13 +327,13 @@ export class CanvasController {
   // ---- Text editing ----
 
   private editObject(id: string) {
-    const obj = this.model.readObject(id);
+    const obj = this.scene.get(id);
     if (!obj || !hasText(obj.type)) return;
     this.setSelection([id]);
     this.editing = { id };
     this.presence?.setEditing(id);
     this.editor.open(this.editorPlacement(obj), obj.text, (value) => this.finishEditing(value));
-    this.invalidate();
+    this.invalidate(); // hides the shape's own text while the editor shows it
   }
 
   private editNewText(at: Point, width: number) {
@@ -360,7 +393,7 @@ export class CanvasController {
       return;
     }
 
-    const obj = this.model.readObject(editing.id);
+    const obj = this.scene.get(editing.id);
     if (!obj || obj.text === value) return;
     if (obj.type === "text" && value.trim() === "") {
       // An emptied text object has nothing left to show.
@@ -378,23 +411,36 @@ export class CanvasController {
     const obj =
       editing.id === null
         ? this.newTextBounds(editing.at, editing.width)
-        : this.model.readObject(editing.id);
+        : this.scene.get(editing.id);
     if (obj) this.editor.place(this.editorPlacement(obj));
   }
 
   // ---- Internals ----
 
-  private onDocChange = () => {
+  private onSceneChange = (changed: ReadonlySet<string>) => {
     // Drop selected objects that someone else deleted.
-    const ids = new Set(this.model.objects.keys());
-    const kept = this.selection.filter((id) => ids.has(id));
+    const kept = this.selection.filter((id) => this.scene.has(id));
     if (kept.length !== this.selection.length) {
       this.selection = kept;
       this.presence?.setSelection(kept);
     }
     // Someone else deleted the note being edited: stop editing without writing it back.
-    if (this.editing?.id && !ids.has(this.editing.id)) this.editor.close(null);
-    this.invalidate();
+    if (this.editing?.id && !this.scene.has(this.editing.id)) this.editor.close(null);
+    // While you drag, the only shapes changing are usually the ones you're
+    // dragging, which live on the active layer: leave the base alone.
+    let onlyActive = this.activeIds.size > 0;
+    for (const id of changed) {
+      if (!this.activeIds.has(id)) {
+        onlyActive = false;
+        break;
+      }
+    }
+    if (onlyActive) {
+      this.activeDirty = true;
+      this.overlayDirty = true;
+    } else {
+      this.invalidate();
+    }
     this.publish();
   };
 
@@ -403,7 +449,7 @@ export class CanvasController {
   private setSelection(ids: string[]) {
     this.selection = ids;
     this.presence?.setSelection(ids);
-    this.invalidate();
+    this.overlayDirty = true;
     this.publish();
   }
 
@@ -425,7 +471,7 @@ export class CanvasController {
       this.smoother.setTarget(peer.clientId, peer.cursor);
     }
     this.smoother.retain(ids);
-    this.invalidate();
+    this.overlayDirty = true;
   };
 
   private onPointerLeave = () => {
@@ -435,7 +481,7 @@ export class CanvasController {
     this.hoverId = null;
     this.hoverHandle = null;
     this.updateCursor();
-    this.invalidate();
+    this.overlayDirty = true;
   };
 
   private onVisibilityChange = () => {
@@ -449,22 +495,49 @@ export class CanvasController {
     return { x: this.width / 2, y: this.height / 2 };
   }
 
+  /** Repaint every layer (camera moved, size changed, the board changed). */
   private invalidate() {
-    this.dirty = true;
+    this.baseDirty = true;
+    this.activeDirty = true;
+    this.overlayDirty = true;
+  }
+
+  /** Which shapes belong on the active layer for the current gesture. */
+  private updateActive() {
+    let next: ReadonlySet<string> = NO_IDS;
+    const g = this.gesture;
+    if (g.kind === "dragging") next = new Set(g.origins.keys());
+    else if (g.kind === "resizing") next = new Set([g.origin.id]);
+    else if (g.kind === "drawing" && this.draftId) next = new Set([this.draftId]);
+    if (next.size === this.activeIds.size && [...next].every((id) => this.activeIds.has(id))) return;
+    // Shapes move between layers: both repaint.
+    this.activeIds = next;
+    this.invalidate();
   }
 
   private tick = (time: number) => {
     const dt = this.lastFrame ? Math.min(100, time - this.lastFrame) : 16;
     this.lastFrame = time;
-    // Keep repainting while remote cursors glide toward their latest positions.
-    if (this.smoother.step(dt)) this.invalidate();
+    // Keep repainting the overlay while remote cursors glide toward their latest positions.
+    if (this.smoother.step(dt)) this.overlayDirty = true;
+    const start = this.onFrame ? performance.now() : 0;
     // At most one round of document writes per frame while dragging, resizing or drawing.
     this.flushWrites();
-    if (this.dirty) {
-      this.dirty = false;
-      this.render();
-      this.placeEditor();
+    const rendered = this.baseDirty || this.activeDirty || this.overlayDirty;
+    if (this.baseDirty || this.activeDirty) this.placeEditor();
+    if (this.baseDirty) {
+      this.baseDirty = false;
+      this.renderBase();
     }
+    if (this.activeDirty) {
+      this.activeDirty = false;
+      this.renderActive();
+    }
+    if (this.overlayDirty) {
+      this.overlayDirty = false;
+      this.renderOverlay();
+    }
+    this.onFrame?.(performance.now() - start, rendered);
     this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -486,8 +559,16 @@ export class CanvasController {
     this.dpr = window.devicePixelRatio || 1;
     this.width = rect.width;
     this.height = rect.height;
-    this.canvas.width = Math.round(rect.width * this.dpr);
-    this.canvas.height = Math.round(rect.height * this.dpr);
+    for (const c of [this.canvas, this.activeCanvas, this.overlayCanvas]) {
+      c.width = Math.round(rect.width * this.dpr);
+      c.height = Math.round(rect.height * this.dpr);
+    }
+    for (const c of [this.activeCanvas, this.overlayCanvas]) {
+      c.style.left = `${this.canvas.offsetLeft}px`;
+      c.style.top = `${this.canvas.offsetTop}px`;
+      c.style.width = `${rect.width}px`;
+      c.style.height = `${rect.height}px`;
+    }
     this.invalidate();
   }
 
@@ -501,9 +582,9 @@ export class CanvasController {
   }
 
   /** A handle of the single selected object under `world`, if any. */
-  private handleUnder(world: Point, objects: readonly BoardObject[]): Handle | null {
+  private handleUnder(world: Point): Handle | null {
     if (this.selection.length !== 1) return null;
-    const selected = objects.find((o) => o.id === this.selection[0]);
+    const selected = this.scene.get(this.selection[0]!);
     if (!selected) return null;
     return handleAt(selected, world, (HANDLE_SIZE / 2 + 3) / this.view.zoom);
   }
@@ -512,6 +593,7 @@ export class CanvasController {
     const { state, effects } = transition(this.gesture, event);
     this.gesture = state;
     for (const effect of effects) this.apply(effect);
+    this.updateActive();
     this.updateCursor();
   }
 
@@ -546,7 +628,7 @@ export class CanvasController {
         break;
       case "marquee":
         this.marquee = effect.box;
-        this.invalidate();
+        this.overlayDirty = true;
         break;
     }
   }
@@ -622,12 +704,17 @@ export class CanvasController {
 
     const screen = this.screenPoint(event);
     const world = screenToWorld(this.view, screen);
-    const objects = this.model.readObjects();
-    const handle = this.tool === "select" ? this.handleUnder(world, objects) : null;
-    const hit = handle ? null : hitTestTopmost(objects, world, this.tolerance());
+    const objects = this.scene.all();
+    const handle = this.tool === "select" ? this.handleUnder(world) : null;
+    const hit = handle ? null : this.scene.hitTopmost(world, this.tolerance());
 
     // Capture keeps the gesture alive when the pointer leaves the canvas.
-    this.canvas.setPointerCapture(event.pointerId);
+    // It can throw for pointers the browser no longer tracks (or synthetic ones).
+    try {
+      this.canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // carry on without capture
+    }
     if (event.button === 1) event.preventDefault();
 
     this.dispatch({
@@ -662,14 +749,13 @@ export class CanvasController {
     }
 
     if (this.tool !== "select") return;
-    const objects = this.model.readObjects();
-    const handle = this.handleUnder(world, objects);
-    const hoverId = handle ? null : (hitTestTopmost(objects, world, this.tolerance())?.id ?? null);
+    const handle = this.handleUnder(world);
+    const hoverId = handle ? null : (this.scene.hitTopmost(world, this.tolerance())?.id ?? null);
     if (hoverId !== this.hoverId || handle !== this.hoverHandle) {
       this.hoverId = hoverId;
       this.hoverHandle = handle;
       this.updateCursor();
-      this.invalidate();
+      this.overlayDirty = true;
     }
   };
 
@@ -691,7 +777,7 @@ export class CanvasController {
   private onDoubleClick = (event: MouseEvent) => {
     if (this.tool !== "select" || this.gesture.kind !== "idle") return;
     const world = screenToWorld(this.view, this.screenPoint(event));
-    const hit = hitTestTopmost(this.model.readObjects(), world, this.tolerance());
+    const hit = this.scene.hitTopmost(world, this.tolerance());
     if (hit && hasText(hit.type)) this.editObject(hit.id);
     else if (!hit) this.editNewText(world, DEFAULT_SIZE.text.w);
   };
@@ -817,42 +903,71 @@ export class CanvasController {
 
   // ---- Rendering ----
 
-  private render() {
+  /** Sets the camera transform on a layer: screen = (world - camera) * zoom. */
+  private worldTransform(ctx: CanvasRenderingContext2D) {
+    const { view, dpr } = this;
+    ctx.setTransform(dpr * view.zoom, 0, 0, dpr * view.zoom, -view.x * view.zoom * dpr, -view.y * view.zoom * dpr);
+  }
+
+  private clear(ctx: CanvasRenderingContext2D) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
+
+  /** Grid and every visible shape that isn't part of the current gesture. */
+  private renderBase() {
     const { ctx, view } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = theme.surface;
     ctx.fillRect(0, 0, this.width, this.height);
     this.drawGrid();
+    this.worldTransform(ctx);
 
-    // World transform: screen = (world - camera) * zoom.
-    ctx.setTransform(
-      this.dpr * view.zoom,
-      0,
-      0,
-      this.dpr * view.zoom,
-      -view.x * view.zoom * this.dpr,
-      -view.y * view.zoom * this.dpr,
-    );
-
-    const objects = this.model.readObjects();
-    const visible = visibleWorldBox(view, this.width, this.height);
-    const selected = new Set(this.selection);
     const px = 1 / view.zoom; // one screen pixel in world units
     const editingId = this.editing?.id ?? null;
+    // A margin so arrowheads and outlines at the edge aren't cut off.
+    const visible = expand(visibleWorldBox(view, this.width, this.height), px * 16);
+    const objects = this.scene.query(visible);
+    const shown = this.activeIds.size > 0 ? objects.filter((o) => !this.activeIds.has(o.id)) : objects;
+    if (px >= LOW_DETAIL_PX) {
+      drawLowDetail(ctx, shown, px);
+      return;
+    }
+    for (const obj of shown) drawObject(ctx, obj, px, { hovered: false, hideText: obj.id === editingId });
+  }
 
-    for (const obj of objects) {
-      if (!intersects(boundsOf(obj), visible, px * 16)) continue;
-      drawObject(ctx, obj, px, {
-        hovered: obj.id === this.hoverId && !selected.has(obj.id) && this.tool === "select",
-        hideText: obj.id === editingId,
-      });
+  /** The shapes being dragged, resized or drawn, above everything else until you let go. */
+  private renderActive() {
+    const ctx = this.activeCtx;
+    this.clear(ctx);
+    if (this.activeIds.size === 0) return;
+    this.worldTransform(ctx);
+    const px = 1 / this.view.zoom;
+    const objects = [...this.activeIds]
+      .map((id) => this.scene.get(id))
+      .filter((o): o is BoardObject => o !== null)
+      .sort(comparePaintOrder);
+    for (const obj of objects) drawObject(ctx, obj, px, { hovered: false, hideText: obj.id === this.editing?.id });
+  }
+
+  private renderOverlay() {
+    const ctx = this.overlayCtx;
+    this.clear(ctx);
+    this.worldTransform(ctx);
+    const px = 1 / this.view.zoom;
+    const selected = new Set(this.selection);
+    const editingId = this.editing?.id ?? null;
+
+    if (this.hoverId && this.tool === "select" && !selected.has(this.hoverId)) {
+      const hovered = this.scene.get(this.hoverId);
+      if (hovered) drawHoverOutline(ctx, hovered, px);
     }
 
     // Other people's selections, in their colors, under your own.
-    this.drawRemoteSelections(objects, px);
+    this.drawRemoteSelections(px);
 
     // Selection outlines and handles go on top so they're never hidden by other shapes.
-    const selectedObjects = objects.filter((o) => selected.has(o.id));
+    const selectedObjects = this.selection.map((id) => this.scene.get(id)).filter((o): o is BoardObject => o !== null);
     for (const obj of selectedObjects) this.drawSelection(obj, px);
     if (selectedObjects.length === 1 && this.gesture.kind !== "dragging") {
       const only = selectedObjects[0];
@@ -870,19 +985,18 @@ export class CanvasController {
 
     // Cursors and name labels are drawn in screen space so they stay the same size at any zoom.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.drawRemoteLabels(objects);
+    this.drawRemoteLabels();
     this.drawRemoteCursors();
   }
 
-  private drawRemoteSelections(objects: readonly BoardObject[], px: number) {
+  private drawRemoteSelections(px: number) {
     if (this.peers.length === 0) return;
-    const { ctx } = this;
-    const byId = new Map(objects.map((o) => [o.id, o]));
+    const ctx = this.overlayCtx;
     for (const peer of this.peers) {
       const ids = new Set(peer.selection);
       if (peer.editing) ids.add(peer.editing);
       for (const id of ids) {
-        const obj = byId.get(id);
+        const obj = this.scene.get(id);
         if (!obj) continue;
         ctx.save();
         ctx.strokeStyle = peer.color;
@@ -910,14 +1024,13 @@ export class CanvasController {
   }
 
   /** A name tag above each object someone else is working on. */
-  private drawRemoteLabels(objects: readonly BoardObject[]) {
+  private drawRemoteLabels() {
     if (this.peers.length === 0) return;
-    const byId = new Map(objects.map((o) => [o.id, o]));
     const taken = new Set<string>();
     for (const peer of this.peers) {
       const id = peer.editing ?? peer.selection[0];
       if (!id || taken.has(`${id}:${peer.clientId}`)) continue;
-      const obj = byId.get(id);
+      const obj = this.scene.get(id);
       if (!obj) continue;
       taken.add(`${id}:${peer.clientId}`);
       const b = boundsOf(obj);
@@ -928,7 +1041,7 @@ export class CanvasController {
   }
 
   private drawRemoteCursors() {
-    const { ctx } = this;
+    const ctx = this.overlayCtx;
     for (const peer of this.peers) {
       if (!peer.cursor) continue;
       const world = this.smoother.position(peer.clientId) ?? peer.cursor;
@@ -958,7 +1071,7 @@ export class CanvasController {
   }
 
   private drawPill(text: string, color: string, x: number, y: number) {
-    const { ctx } = this;
+    const ctx = this.overlayCtx;
     ctx.save();
     ctx.font = `600 12px ${TEXT.fontFamily}`;
     const w = Math.ceil(ctx.measureText(text).width) + 14;
@@ -974,7 +1087,7 @@ export class CanvasController {
   }
 
   private drawSelection(obj: BoardObject, px: number) {
-    const { ctx } = this;
+    const ctx = this.overlayCtx;
     ctx.lineWidth = 2 * px;
     ctx.strokeStyle = theme.accent;
     if (isLinear(obj.type)) {
@@ -1002,7 +1115,7 @@ export class CanvasController {
   }
 
   private drawHandles(obj: BoardObject, px: number) {
-    const { ctx } = this;
+    const ctx = this.overlayCtx;
     const size = HANDLE_SIZE * px;
     ctx.lineWidth = 1.5 * px;
     ctx.strokeStyle = theme.accent;
@@ -1026,23 +1139,32 @@ export class CanvasController {
     const offsetY = (-view.y * view.zoom) % screenStep;
     const size = Math.min(2, Math.max(1, view.zoom * 1.5));
 
-    ctx.fillStyle = theme.gridDot;
+    // Thousands of dots: one path and one fill instead of a call per dot.
+    const dots = new Path2D();
     for (let x = offsetX < 0 ? offsetX + screenStep : offsetX; x < this.width; x += screenStep) {
       for (let y = offsetY < 0 ? offsetY + screenStep : offsetY; y < this.height; y += screenStep) {
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        dots.rect(x - size / 2, y - size / 2, size, size);
       }
     }
+    ctx.fillStyle = theme.gridDot;
+    ctx.fill(dots);
   }
 }
 
-/** Box overlap with a margin, so arrowheads and outlines at the edge aren't culled. */
-function intersects(a: Box, b: Box, margin: number): boolean {
-  return (
-    a.x - margin < b.x + b.w &&
-    a.x + a.w + margin > b.x &&
-    a.y - margin < b.y + b.h &&
-    a.y + a.h + margin > b.y
-  );
+function expand(box: Box, margin: number): Box {
+  return { x: box.x - margin, y: box.y - margin, w: box.w + margin * 2, h: box.h + margin * 2 };
+}
+
+/** A transparent canvas stacked right after `below`, ignoring the pointer. */
+function createLayer(below: HTMLCanvasElement): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const layer = document.createElement("canvas");
+  layer.className = "board-layer";
+  layer.setAttribute("aria-hidden", "true");
+  Object.assign(layer.style, { position: "absolute", pointerEvents: "none" });
+  below.after(layer);
+  const ctx = layer.getContext("2d");
+  if (!ctx) throw new Error("This browser does not support the Canvas 2D API.");
+  return [layer, ctx];
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {

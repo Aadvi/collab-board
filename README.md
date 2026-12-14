@@ -4,12 +4,12 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 3, slice 6 — CI and browser tests.** Every push runs the typecheck, unit and property tests, and Playwright tests where several browsers edit one board, go offline and survive server restarts. Builds on saving and offline editing, live presence, drawing tools and per-user undo.
+> 🚧 In development. Current stage: **Phase 3, slice 7 — performance.** A 5,000-shape benchmark, measured before and after an R-tree scene index, three canvas layers and lighter zoomed-out drawing. Builds on CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
 
 ## Highlights (planned)
 
 - **CRDT sync with Yjs** — offline-first editing with conflict-free merge and per-user undo.
-- **Custom Canvas 2D renderer** — R-tree viewport culling and layered repaints, targeting 60 fps with 5,000 objects.
+- **Custom Canvas 2D renderer** — R-tree culling and three repaint layers: 60 fps panning, dragging and live cursors with 5,000 shapes (see [Performance](#performance)).
 - **Live presence** — cursors, selections and a presence list over a WebSocket room per board.
 - **Tested convergence** — property-based tests (fast-check) and multi-client Playwright tests.
 
@@ -60,6 +60,7 @@ Run the tests:
 ```bash
 npm test          # unit and property tests (Vitest, fast-check)
 npm run e2e       # browser tests (Playwright): builds, then starts its own local servers
+npm run bench     # rendering benchmark at 1k, 5k and 10k shapes, printed as a table
 ```
 
 Before the first `npm run e2e`, install the test browser once with `npx playwright install chromium`. The browser tests use ports 8790 and 8792, so they can run while `npm run dev:server` is on 8787.
@@ -85,6 +86,31 @@ Before the first `npm run e2e`, install the test browser once with `npx playwrig
 | Bring to front, send to back | `]`, `[` |
 | Clear selection, cancel a drag | Esc |
 
+## Performance
+
+Measured with the benchmark page (`/bench.html?n=5000`): a local board of 5,000 shapes (rectangles, ellipses, sticky notes with text, lines, arrows) and 10 simulated people moving their cursors, running scripted gestures for 3 seconds each. *Work* is the main-thread time a frame spends writing to the document and repainting.
+
+| 5,000 shapes | fps before | fps after | work per frame before (median) | after |
+| --- | ---: | ---: | ---: | ---: |
+| Idle, 10 cursors moving | 58.7 | **60** | 4.4 ms | **0.3 ms** |
+| Hover across the board | 58.7 | **60** | 3.9 ms | **0.3 ms** |
+| Pan at 100% | 57 | **59.3** | 4.2 ms | **1.4 ms** |
+| Zoom in and out | 21 | **50.7** | 7.4 ms | **3.2 ms** |
+| Drag one shape | 54.7 | **59.7** | 5.5 ms | **0.4 ms** |
+| Drag 49 shapes | 53 | **59.7** | 6.2 ms | **0.8 ms** |
+| All 5,000 in view, pan | 11.9 | **50.4** | 20.4 ms | **4.3 ms** |
+
+At 10,000 shapes with everything in view, panning went from 5.6 to 33.6 fps (143.4 → 6.6 ms of work per frame).
+
+What changed:
+
+- **Scene index with an R-tree** (`src/engine/scene.ts`). Each frame used to read every shape out of Yjs and sort it. Now shapes are cached as plain objects, updated only when a change touches them, and indexed with [`rbush`](https://github.com/mourner/rbush), so drawing what's on screen and finding what's under the pointer only look at nearby shapes.
+- **Three canvas layers.** The base layer (grid and shapes), an active layer (what you're dragging, resizing or drawing), and an overlay (hover, selections, handles, other people's cursors). Each repaints only when its own content changes, so a moving cursor no longer redraws 5,000 shapes, and a drag repaints only the shapes being dragged.
+- **Less detail when zoomed out.** Below 40% zoom, shapes are a few pixels across, so outlines, shadows and text are skipped and shapes are batched into one path per run of the same colour, keeping their stacking order.
+- **Smaller wins:** blurred note shadows only when zoomed in, cached text wrapping, and the dot grid drawn as one path.
+
+These numbers come from headless Chromium in a cloud container, which draws on the CPU; a laptop browser is faster. Reproduce them with `npm run bench` (results go to `bench/`), or open `/bench.html` in your browser and press Run.
+
 ## Deploy
 
 Deploys the client and the sync server together to your Cloudflare account (the free plan is enough):
@@ -108,11 +134,14 @@ src/doc/board.ts          Connects a model to its room on the sync server and it
 src/doc/connection.ts     Connection status and the count of shapes not synced yet (tested)
 src/doc/offline.test.ts   Property tests: offline edits from several people always merge, nothing lost
 src/engine/fsm.ts         Pure gesture state machine: select, drag, pan, draw, resize, box select (tested)
-src/engine/controller.ts  Canvas render loop, tools, input, camera; outside React
+src/engine/controller.ts  Canvas render loop (three layers), tools, input, camera; outside React
+src/engine/scene.ts       Cached shapes with an R-tree, for drawing and hit-testing (tested)
 src/engine/painters.ts    One painter per shape type, text wrapping
 src/engine/textEditor.ts  Textarea overlay for editing sticky notes and text
 src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize (tested)
 src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
+src/bench/                Benchmark page (/bench.html): generated board, scripted gestures, frame times
+scripts/bench.mjs         Runs the benchmark headless and saves results to bench/
 e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts
 .github/workflows/ci.yml  CI: typecheck, unit tests and build, then the browser tests
 docs/PRD.md               Product requirements and architecture
@@ -122,7 +151,7 @@ docs/PRD.md               Product requirements and architecture
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
 - [x] Phase 2: Product — tools, presence, persistence and offline
-- [ ] Phase 3: Proof and polish — CI and browser tests *(in review)*, performance benchmark, export, accessibility, deploy, demo
+- [ ] Phase 3: Proof and polish — CI and browser tests, performance *(in review)*, export, accessibility, hardening, deploy, demo
 
 ## Known limitations (so far)
 
