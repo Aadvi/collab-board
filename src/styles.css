@@ -89,8 +89,14 @@ body,
   background: var(--status-ok);
 }
 
-.status[data-status="disconnected"] .status-dot {
+.status[data-status="offline"] .status-dot,
+.status[data-status="reconnecting"] .status-dot {
   background: var(--status-off);
+}
+
+.status-pending {
+  color: var(--ink-quiet);
+  font-variant-numeric: tabular-nums;
 }
 
 .button {

@@ -70,6 +70,21 @@ describe("presence", () => {
     expect(b.getPeers().map((p) => p.name)).toEqual(["Ada"]);
   });
 
+  it("hides everyone while offline and shows them again when back", () => {
+    const r = room();
+    const a = new Presence(r.join(), ada);
+    new Presence(r.join(), grace);
+    let calls = 0;
+    a.subscribe(() => calls++);
+    a.setPeersHidden(true);
+    expect(a.getPeers()).toEqual([]);
+    expect(a.getPeers()).toBe(a.getPeers()); // stable snapshot for React
+    a.setPeersHidden(true);
+    expect(calls).toBe(1);
+    a.setPeersHidden(false);
+    expect(a.getPeers().map((p) => p.name)).toEqual(["Grace"]);
+  });
+
   it("shares cursors, selections and editing", () => {
     const r = room();
     const a = new Presence(r.join(), ada);

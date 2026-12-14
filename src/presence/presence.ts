@@ -25,8 +25,11 @@ export type Peer = Identity & {
 };
 
 /** Reads and writes this person's presence, and lists everyone else in the room. */
+const NO_PEERS: readonly Peer[] = [];
+
 export class Presence {
   private peers: Peer[] = [];
+  private peersHidden = false;
   private readonly listeners = new Set<() => void>();
 
   /**
@@ -89,7 +92,17 @@ export class Presence {
 
   /** Everyone else in the room, ordered so all clients list them the same way. */
   getPeers(): readonly Peer[] {
-    return this.peers;
+    return this.peersHidden ? NO_PEERS : this.peers;
+  }
+
+  /**
+   * While offline, what we last heard from others is stale, so show nobody.
+   * Their state is kept and shows again the moment we are back online.
+   */
+  setPeersHidden(hidden: boolean) {
+    if (this.peersHidden === hidden) return;
+    this.peersHidden = hidden;
+    for (const listener of this.listeners) listener();
   }
 
   subscribe = (listener: () => void) => {

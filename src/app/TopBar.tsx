@@ -1,23 +1,36 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Board, ConnectionStatus } from "../doc/board";
+import type { ConnectionSnapshot } from "../doc/connection";
 import { PresenceBar } from "./PresenceBar";
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: "Connecting",
+  syncing: "Syncing",
   connected: "Connected",
-  disconnected: "Offline, retrying",
+  reconnecting: "Reconnecting",
+  offline: "Offline",
 };
 
-function useConnectionStatus(board: Board | null): ConnectionStatus {
-  const [status, setStatus] = useState<ConnectionStatus>("connecting");
-  useEffect(() => {
-    if (!board) return;
-    setStatus(board.provider.wsconnected ? "connected" : "connecting");
-    const onStatus = ({ status: next }: { status: ConnectionStatus }) => setStatus(next);
-    board.provider.on("status", onStatus);
-    return () => board.provider.off("status", onStatus);
-  }, [board]);
-  return status;
+const STATUS_HINT: Record<ConnectionStatus, string> = {
+  connecting: "Reaching the server. You can start editing now.",
+  syncing: "Exchanging changes with the server.",
+  connected: "Changes are shared live and saved on the server.",
+  reconnecting: "Lost the server. Keep editing; changes are saved on this device and merge when it is back.",
+  offline: "No network. Keep editing; changes are saved on this device and merge when you are back online.",
+};
+
+const STARTING: ConnectionSnapshot = { status: "connecting", pending: 0 };
+const noSubscribe = () => () => {};
+
+function useConnection(board: Board | null): ConnectionSnapshot {
+  return useSyncExternalStore(
+    board ? board.connection.subscribe : noSubscribe,
+    board ? board.connection.getSnapshot : () => STARTING,
+  );
+}
+
+function pendingLabel(pending: number): string {
+  return pending === 1 ? "1 shape not synced" : `${pending} shapes not synced`;
 }
 
 function CopyLinkButton() {
@@ -46,7 +59,7 @@ function CopyLinkButton() {
 }
 
 export function TopBar({ board }: { board: Board | null }) {
-  const status = useConnectionStatus(board);
+  const { status, pending } = useConnection(board);
 
   return (
     <header className="topbar">
@@ -55,9 +68,10 @@ export function TopBar({ board }: { board: Board | null }) {
       </div>
       <div className="panel">
         <PresenceBar presence={board?.presence ?? null} />
-        <span className="status" data-status={status} role="status">
+        <span className="status" data-status={status} role="status" title={STATUS_HINT[status]}>
           <span className="status-dot" aria-hidden="true" />
           {STATUS_LABEL[status]}
+          {pending > 0 && <span className="status-pending">· {pendingLabel(pending)}</span>}
         </span>
         <CopyLinkButton />
       </div>

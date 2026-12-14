@@ -2,7 +2,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 2, slice 4 — presence.** Live cursors with names, everyone's selections in their color, typing indicators and a list of who's on the board, on top of drawing tools with per-user undo.
+> 🚧 In development. Current stage: **Phase 2, slice 5 — persistence and offline.** Boards are saved on the server and in your browser, so they survive reloads and server restarts, and you can keep editing offline; changes merge when you reconnect. Builds on live presence, drawing tools and per-user undo.
 
 ## Highlights (planned)
 
@@ -51,6 +51,8 @@ npm run dev          # client on http://localhost:5173
 
 Open http://localhost:5173. You'll be redirected to a new board at `/b/<id>`. Open the same URL in a second tab and drag a shape.
 
+To try offline editing, stop `npm run dev:server` (or switch a tab to offline in DevTools), keep drawing, then bring it back: the status pill shows how many shapes are waiting, and they merge on reconnect.
+
 Run the tests:
 
 ```bash
@@ -92,11 +94,14 @@ Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.wor
 ## Project structure
 
 ```text
-server/index.ts           Worker entry and the Board Durable Object (Yjs room)
+server/index.ts           Worker entry and the Board Durable Object (Yjs room, saves the board)
+server/storage.ts         Board snapshot in Durable Object SQLite storage, split into chunks (tested)
 src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet
 src/doc/types.ts          Object types and shape defaults
 src/doc/model.ts          Shared document: create, move, resize, text, delete, duplicate, z-order, per-user undo (tested)
-src/doc/board.ts          Connects a model and presence to the board's room on the sync server
+src/doc/board.ts          Connects a model to its room on the sync server and its local copy in IndexedDB
+src/doc/connection.ts     Connection status and the count of shapes not synced yet (tested)
+src/doc/offline.test.ts   Property tests: offline edits from several people always merge, nothing lost
 src/engine/fsm.ts         Pure gesture state machine: select, drag, pan, draw, resize, box select (tested)
 src/engine/controller.ts  Canvas render loop, tools, input, camera; outside React
 src/engine/painters.ts    One painter per shape type, text wrapping
@@ -109,12 +114,12 @@ docs/PRD.md               Product requirements and architecture
 ## Roadmap
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
-- [ ] Phase 2: Product — tools, presence *(in review)*, persistence and offline
+- [ ] Phase 2: Product — tools, presence, persistence and offline *(in review)*
 - [ ] Phase 3: Proof and polish — performance benchmark, accessibility, tests, demo
 
 ## Known limitations (so far)
 
-- Boards live in server memory only; a board resets once everyone leaves. Persistence arrives in slice 5.
+- Opening the app with no network at all needs it cached first; there's no service worker yet. A board you already have open, or a reload while only the sync server is down, works offline.
 - Sticky-note text is last-write-wins when two people edit the same note at once (collaborative text is a stretch goal).
 - Resize handles appear for a single selection only; a multi-selection can be moved but not resized.
 - No rotation, by design (see the PRD's scope).
