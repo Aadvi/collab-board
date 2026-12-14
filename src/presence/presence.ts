@@ -22,6 +22,8 @@ export type Peer = Identity & {
   selection: readonly string[];
   /** Id of the sticky note or text this person is typing in. */
   editing: string | null;
+  /** When this tab joined (ms since epoch), used to decide who renames on a clash. */
+  joined: number;
 };
 
 /** Reads and writes this person's presence, and lists everyone else in the room. */
@@ -37,13 +39,16 @@ export class Presence {
    *   are replaced if another tab turns up with the same one (a duplicated tab
    *   copies its saved identity); chosen names are left alone.
    * @param onRename called with the new identity after such a replacement.
+   * @param joinedAt when this tab opened the board; on a clash the later tab renames.
    */
   constructor(
     private readonly awareness: AwarenessLike,
     identity: Identity,
     private chosen = false,
     private readonly onRename: (identity: Identity) => void = () => {},
+    private readonly joinedAt: number = Date.now(),
   ) {
+    awareness.setLocalStateField("joined", joinedAt);
     awareness.setLocalStateField("user", identity);
     awareness.setLocalStateField("cursor", null);
     awareness.setLocalStateField("selection", []);
@@ -125,13 +130,17 @@ export class Presence {
 
   /**
    * Two tabs with the same random identity (a duplicated tab) would look like one
-   * person. The tab with the higher client id picks a new one, so exactly one of
-   * them changes. Returns true when it renamed.
+   * person. The tab that joined later picks a new one (client ids break a tie),
+   * so the original tab keeps its name. Returns true when it renamed.
    */
   private resolveClash(): boolean {
     if (this.chosen) return false;
     const mine = this.identity;
-    const clash = this.peers.some((p) => p.clientId < this.awareness.clientID && sameIdentity(p, mine));
+    const clash = this.peers.some(
+      (p) =>
+        sameIdentity(p, mine) &&
+        (p.joined < this.joinedAt || (p.joined === this.joinedAt && p.clientId < this.awareness.clientID)),
+    );
     if (!clash) return false;
     let next = randomIdentity();
     for (let i = 0; i < 10 && this.peers.some((p) => sameIdentity(p, next)); i++) next = randomIdentity();
@@ -153,7 +162,8 @@ export function readPeer(clientId: number, state: Record<string, unknown>): Peer
     ? state.selection.filter((id): id is string => typeof id === "string").slice(0, 500)
     : [];
   const editing = typeof state.editing === "string" ? state.editing : null;
-  return { clientId, name: state.user.name, color: state.user.color, cursor, selection, editing };
+  const joined = typeof state.joined === "number" && Number.isFinite(state.joined) ? state.joined : 0;
+  return { clientId, name: state.user.name, color: state.user.color, cursor, selection, editing, joined };
 }
 
 function sameIds(a: readonly unknown[], b: readonly string[]): boolean {

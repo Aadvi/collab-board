@@ -1,8 +1,10 @@
 # Collab Board
 
+[![CI](https://github.com/Aadvi/collab-board/actions/workflows/ci.yml/badge.svg)](https://github.com/Aadvi/collab-board/actions/workflows/ci.yml)
+
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 2, slice 5 — persistence and offline.** Boards are saved on the server and in your browser, so they survive reloads and server restarts, and you can keep editing offline; changes merge when you reconnect. Builds on live presence, drawing tools and per-user undo.
+> 🚧 In development. Current stage: **Phase 3, slice 6 — CI and browser tests.** Every push runs the typecheck, unit and property tests, and Playwright tests where several browsers edit one board, go offline and survive server restarts. Builds on saving and offline editing, live presence, drawing tools and per-user undo.
 
 ## Highlights (planned)
 
@@ -56,8 +58,11 @@ To try offline editing, stop `npm run dev:server` (or switch a tab to offline in
 Run the tests:
 
 ```bash
-npm test
+npm test          # unit and property tests (Vitest, fast-check)
+npm run e2e       # browser tests (Playwright): builds, then starts its own local servers
 ```
+
+Before the first `npm run e2e`, install the test browser once with `npx playwright install chromium`. The browser tests use ports 8790 and 8792, so they can run while `npm run dev:server` is on 8787.
 
 ### Controls
 
@@ -108,14 +113,16 @@ src/engine/painters.ts    One painter per shape type, text wrapping
 src/engine/textEditor.ts  Textarea overlay for editing sticky notes and text
 src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize (tested)
 src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
+e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts
+.github/workflows/ci.yml  CI: typecheck, unit tests and build, then the browser tests
 docs/PRD.md               Product requirements and architecture
 ```
 
 ## Roadmap
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
-- [ ] Phase 2: Product — tools, presence, persistence and offline *(in review)*
-- [ ] Phase 3: Proof and polish — performance benchmark, accessibility, tests, demo
+- [x] Phase 2: Product — tools, presence, persistence and offline
+- [ ] Phase 3: Proof and polish — CI and browser tests *(in review)*, performance benchmark, export, accessibility, deploy, demo
 
 ## Known limitations (so far)
 

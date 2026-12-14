@@ -134,6 +134,17 @@ describe("presence", () => {
     expect(a.getPeers()[0]?.name).toBe(b.identity.name);
   });
 
+  it("on a clash the tab that joined later renames, whatever the client ids", () => {
+    const r = room();
+    // The original tab gets the higher client id this time.
+    const first = r.join();
+    const second = r.join();
+    const original = new Presence(second, ada, false, undefined, 1000);
+    const duplicate = new Presence(first, ada, false, undefined, 2000);
+    expect(original.identity).toEqual(ada);
+    expect(duplicate.identity).not.toEqual(ada);
+  });
+
   it("keeps a name the person chose, even if another tab has it", () => {
     const r = room();
     new Presence(r.join(), ada, true);
