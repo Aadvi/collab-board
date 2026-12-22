@@ -165,6 +165,22 @@ body,
   border: 0;
 }
 
+.notice {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  z-index: 5;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  color: #ffffff;
+  font-size: 14px;
+  text-align: center;
+  background: #1b2230;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(27, 34, 48, 0.25);
+}
+
 .shortcuts.export-dialog {
   width: min(420px, calc(100vw - 32px));
 }

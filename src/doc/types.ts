@@ -27,6 +27,9 @@ export type NewObject = Omit<BoardObject, "id" | "z">;
 
 export type Tool = "select" | ShapeType;
 
+/** Shapes allowed on one board. The app stops here and the server trims anything past it. */
+export const MAX_SHAPES = 10_000;
+
 export function isLinear(type: ShapeType): boolean {
   return type === "line" || type === "arrow";
 }

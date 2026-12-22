@@ -134,14 +134,23 @@ export async function ownColor(page: Page): Promise<RGB> {
  */
 export class TestServer {
   private child: ChildProcess | null = null;
-  constructor(readonly port: number) {}
+  constructor(
+    readonly port: number,
+    /** Worker variables, e.g. { IDLE_EXPIRY_MS: "2000" }. */
+    private readonly vars: Record<string, string> = {},
+  ) {}
 
   get origin() {
     return `http://localhost:${this.port}`;
   }
 
   async start({ keep = false } = {}) {
-    const args = ["e2e/server.mjs", String(this.port), ...(keep ? ["--keep"] : [])];
+    const args = [
+      "e2e/server.mjs",
+      String(this.port),
+      ...(keep ? ["--keep"] : []),
+      ...Object.entries(this.vars).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
+    ];
     // Own process group, so stop() also ends wrangler and its workerd child.
     this.child = spawn(process.execPath, args, { detached: true, stdio: "ignore" });
     const deadline = Date.now() + 90_000;

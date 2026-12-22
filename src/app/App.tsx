@@ -5,6 +5,7 @@ import type { CanvasController, EditorSnapshot } from "../engine/controller";
 import { Announcer } from "./Announcer";
 import { BoardCanvas } from "./BoardCanvas";
 import { ExportDialog } from "./ExportDialog";
+import { Notice } from "./Notice";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Toolbar } from "./Toolbar";
 import { ToolPalette } from "./ToolPalette";
@@ -101,6 +102,7 @@ export function App() {
         onExport={() => setExportOpen(true)}
       />
       <p className="hint">Pick a tool on the left, or press ? for shortcuts.</p>
+      <Notice controller={controller} />
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ExportDialog
         open={exportOpen}

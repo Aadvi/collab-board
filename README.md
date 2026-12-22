@@ -4,7 +4,7 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 3, slice 8 — export and accessibility.** PNG export of the board or the selection, keyboard control of shapes, screen-reader announcements and automated WCAG checks in CI. Builds on the 5,000-shape performance work, CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
+> 🚧 In development. Current stage: **Phase 3, slice 9 — hardening.** Limits that make a public link safe to share (message size, update rate, 10,000 shapes per board), idle boards expiring after 30 days, and a demo board that resets itself. Builds on export and accessibility, the 5,000-shape performance work, CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
 
 ## Highlights (planned)
 
@@ -51,7 +51,7 @@ npm run dev:server   # sync server on http://localhost:8787
 npm run dev          # client on http://localhost:5173
 ```
 
-Open http://localhost:5173. You'll be redirected to a new board at `/b/<id>`. Open the same URL in a second tab and drag a shape.
+Open http://localhost:5173. You'll be redirected to a new board at `/b/<id>`. Open the same URL in a second tab and drag a shape. For a board with example content, open http://localhost:5173/b/demo-board.
 
 To try offline editing, stop `npm run dev:server` (or switch a tab to offline in DevTools), keep drawing, then bring it back: the status pill shows how many shapes are waiting, and they merge on reconnect.
 
@@ -98,6 +98,18 @@ Before the first `npm run e2e`, install the test browser once with `npx playwrig
 - **Reduced motion:** with the system setting on, other people's cursors jump instead of gliding.
 - **Checked automatically:** axe (WCAG 2.2 AA) runs over the board and its dialogs in the browser tests, alongside a keyboard-only test that adds, finds, moves, edits and deletes shapes.
 
+## Limits and cleanup
+
+A board is a public link, so the server protects itself and other people on it:
+
+| Limit | Value | What happens |
+| --- | --- | --- |
+| Shapes per board | 10,000 | The app says the board is full. If a client goes past it anyway, the server deletes the newest shapes from that change, as an ordinary Yjs delete that every copy agrees on. |
+| Message size | 6 MB | The connection is closed (a full 10,000-shape board is about 2.3 MB, so a reconnecting client always fits). |
+| Update rate | 150 messages/s and 1 MB/s per connection, with bursts | The connection is closed; the client reconnects and resyncs. Normal dragging with a live cursor is about 90 messages/s. |
+| Idle boards | 30 days | A Durable Object alarm, pushed back by every save or visit, deletes the board. |
+| Demo board (`/b/demo-board`) | 1 hour after everyone leaves | It goes back to its example content. The reset is a set of deletes and inserts, so copies kept in people's browsers can't bring old edits back. |
+
 ## Performance
 
 Measured with the benchmark page (`/bench.html?n=5000`): a local board of 5,000 shapes (rectangles, ellipses, sticky notes with text, lines, arrows) and 10 simulated people moving their cursors, running scripted gestures for 3 seconds each. *Work* is the main-thread time a frame spends writing to the document and repainting.
@@ -139,6 +151,8 @@ Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.wor
 ```text
 server/index.ts           Worker entry and the Board Durable Object (Yjs room, saves the board)
 server/storage.ts         Board snapshot in Durable Object SQLite storage, split into chunks (tested)
+server/limits.ts          Message size, rate budgets and the shape limit (tested)
+server/demo.ts            The demo board's example content and reset
 src/app/                  React shell: App, top bar, tool palette, toolbar, shortcut sheet, export dialog, screen-reader announcer
 src/doc/types.ts          Object types and shape defaults
 src/doc/model.ts          Shared document: create, move, resize, text, delete, duplicate, z-order, per-user undo (tested)
@@ -156,7 +170,7 @@ src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize 
 src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
 src/bench/                Benchmark page (/bench.html): generated board, scripted gestures, frame times
 scripts/bench.mjs         Runs the benchmark headless and saves results to bench/
-e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts, accessibility, export
+e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts, accessibility, export, limits
 .github/workflows/ci.yml  CI: typecheck, unit tests and build, then the browser tests
 docs/PRD.md               Product requirements and architecture
 ```
@@ -165,7 +179,7 @@ docs/PRD.md               Product requirements and architecture
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
 - [x] Phase 2: Product — tools, presence, persistence and offline
-- [ ] Phase 3: Proof and polish — CI and browser tests, performance, export and accessibility *(in review)*, hardening, deploy, demo
+- [ ] Phase 3: Proof and polish — CI and browser tests, performance, export and accessibility, hardening *(in review)*, deploy, demo
 
 ## Known limitations (so far)
 
@@ -173,3 +187,4 @@ docs/PRD.md               Product requirements and architecture
 - Sticky-note text is last-write-wins when two people edit the same note at once (collaborative text is a stretch goal).
 - Resize handles appear for a single selection only; a multi-selection can be moved but not resized.
 - No rotation, by design (see the PRD's scope).
+- No accounts: anyone with a board's link can edit it. Limits keep abuse in check, but there are no owners or permissions.

@@ -1,5 +1,5 @@
 import { comparePaintOrder, type BoardModel, type Bounds } from "../doc/model";
-import { hasText, isLinear, shapeDefaults, type BoardObject, type Tool } from "../doc/types";
+import { hasText, isLinear, MAX_SHAPES, shapeDefaults, type BoardObject, type Tool } from "../doc/types";
 import {
   idle,
   transition,
@@ -249,6 +249,26 @@ export class CanvasController {
     for (const listener of this.announceListeners) listener(message);
   }
 
+  private readonly noticeListeners = new Set<(message: string) => void>();
+
+  /** Messages shown on screen for a few seconds (and read out), like "This board is full". */
+  subscribeNotices = (listener: (message: string) => void) => {
+    this.noticeListeners.add(listener);
+    return () => this.noticeListeners.delete(listener);
+  };
+
+  private notify(message: string) {
+    for (const listener of this.noticeListeners) listener(message);
+    this.announce(message);
+  }
+
+  /** Whether `count` more shapes fit under the board's limit; tells the person if not. */
+  private roomFor(count: number): boolean {
+    if (this.scene.size + count <= MAX_SHAPES) return true;
+    this.notify(`This board is full: ${MAX_SHAPES.toLocaleString("en-US")} shapes is the limit. Delete some to add more.`);
+    return false;
+  }
+
   private publish() {
     const next = this.buildSnapshot();
     const prev = this.snapshot;
@@ -320,6 +340,7 @@ export class CanvasController {
 
   duplicateSelection() {
     if (this.gesture.kind !== "idle" || this.selection.length === 0) return;
+    if (!this.roomFor(this.selection.length)) return;
     const copied = this.selectedObjects();
     this.setSelection(this.model.duplicate(this.selection, DUPLICATE_OFFSET));
     this.announce(describeMany(copied, "duplicated"));
@@ -411,6 +432,7 @@ export class CanvasController {
 
   /** Enter with a shape tool: add one at the centre of the view, for keyboard users. */
   private createAtCentre(tool: Exclude<Tool, "select">) {
+    if (!this.roomFor(1)) return;
     const centre = screenToWorld(this.view, this.center());
     if (tool === "text") {
       this.tool = "select";
@@ -458,6 +480,7 @@ export class CanvasController {
   }
 
   private editNewText(at: Point, width: number) {
+    if (!this.roomFor(1)) return;
     this.setSelection([]);
     this.editing = { id: null, at, width };
     this.editor.open(this.editorPlacement(this.newTextBounds(at, width)), "", (value) =>
@@ -821,6 +844,11 @@ export class CanvasController {
 
   private onPointerDown = (event: PointerEvent) => {
     if (this.gesture.kind !== "idle") return;
+    // A shape tool on a full board: say so instead of starting to draw.
+    if (this.tool !== "select" && this.tool !== "text" && event.button === 0 && !this.spaceHeld && !this.roomFor(1)) {
+      this.setTool("select");
+      return;
+    }
     // Focusing the canvas first commits any open text edit before we read the board.
     this.canvas.focus({ preventScroll: true });
     this.editor.commit();
