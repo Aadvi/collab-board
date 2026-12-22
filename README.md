@@ -4,13 +4,15 @@
 
 A real-time collaborative whiteboard: draw shapes and sticky notes with others, see live cursors, keep working offline, and merge edits without data loss.
 
-> 🚧 In development. Current stage: **Phase 3, slice 9 — hardening.** Limits that make a public link safe to share (message size, update rate, 10,000 shapes per board), idle boards expiring after 30 days, and a demo board that resets itself. Builds on export and accessibility, the 5,000-shape performance work, CI with browser tests, saving and offline editing, live presence, drawing tools and per-user undo.
+**Try it live:** [collab-board.avs-rasra99.workers.dev](https://collab-board.avs-rasra99.workers.dev) opens a new board; share its link to draw together. Or open the [demo board](https://collab-board.avs-rasra99.workers.dev/b/demo-board) in two browsers.
 
-## Highlights (planned)
+> Current stage: **Phase 3, slice 10 — deployed and measured.** Running on Cloudflare, with live numbers below. The demo video and final write-up come next.
+
+## Highlights
 
 - **CRDT sync with Yjs** — offline-first editing with conflict-free merge and per-user undo.
 - **Custom Canvas 2D renderer** — R-tree culling and three repaint layers: 60 fps panning, dragging and live cursors with 5,000 shapes (see [Performance](#performance)).
-- **Live presence** — cursors, selections and a presence list over a WebSocket room per board.
+- **Live presence** — cursors, selections and a presence list over a WebSocket room per board: edits reach other people in about 60 ms (see [Live measurements](#live-measurements)).
 - **Tested convergence** — property-based tests (fast-check) and multi-client Playwright tests.
 
 ## Architecture
@@ -135,6 +137,22 @@ What changed:
 
 These numbers come from headless Chromium in a cloud container, which draws on the CPU; a laptop browser is faster. Reproduce them with `npm run bench` (results go to `bench/`), or open `/bench.html` in your browser and press Run.
 
+## Live measurements
+
+Measured on the deployed app with `npm run measure -- <url>` (`scripts/measure-live.mjs`), which drives real browsers from a laptop in India against the Cloudflare deployment. Each board's Durable Object runs near the first person who opens it.
+
+| Measure | Result | Target |
+| --- | ---: | ---: |
+| Edit latency: a move by one person showing on another's screen (median) | **62 ms** | < 100 ms |
+| Edit latency (95th percentile) | 113 ms | |
+| First paint, fresh browser (median) | 460 ms | |
+| Page open to "Connected" (median) | 1.2 s | |
+| Downloaded on first visit (compressed; 401 KB uncompressed) | **128 KB** | < 250 KB |
+| An offline edit reaching others after reconnecting (median) | **62 ms** | < 2 s |
+| Frame rate while 9 other people move their cursors | **60 fps** | 60 fps |
+
+Edit latency is the full trip: the change leaves one browser, passes through the board's Durable Object, and is drawn on the other screen. The 9 other people are lightweight clients on the real network, so the frame rate measures the app rather than the test computer. Raw results are in `bench/live-results.json`.
+
 ## Deploy
 
 Deploys the client and the sync server together to your Cloudflare account (the free plan is enough):
@@ -144,7 +162,13 @@ npx wrangler login
 npm run deploy
 ```
 
-Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.workers.dev`.
+Wrangler prints your URL, for example `https://collab-board.<your-subdomain>.workers.dev`. On a new account, a fresh `workers.dev` subdomain can take a few minutes to get its HTTPS certificate.
+
+Measure a deployment:
+
+```bash
+npm run measure -- https://collab-board.<your-subdomain>.workers.dev
+```
 
 ## Project structure
 
@@ -170,6 +194,7 @@ src/engine/math/          Pure geometry: viewport, hit-testing, handles, resize 
 src/presence/             Cursors, selections and names over Yjs awareness; throttling and smoothing (tested)
 src/bench/                Benchmark page (/bench.html): generated board, scripted gestures, frame times
 scripts/bench.mjs         Runs the benchmark headless and saves results to bench/
+scripts/measure-live.mjs  Measures a deployed board: edit latency, load, offline merge, 10 cursors
 e2e/                      Playwright browser tests: sync, presence, offline, saving across restarts, accessibility, export, limits
 .github/workflows/ci.yml  CI: typecheck, unit tests and build, then the browser tests
 docs/PRD.md               Product requirements and architecture
@@ -179,7 +204,7 @@ docs/PRD.md               Product requirements and architecture
 
 - [x] Phase 1: Foundation — sync skeleton, canvas core
 - [x] Phase 2: Product — tools, presence, persistence and offline
-- [ ] Phase 3: Proof and polish — CI and browser tests, performance, export and accessibility, hardening *(in review)*, deploy, demo
+- [ ] Phase 3: Proof and polish — CI and browser tests, performance, export and accessibility, hardening, deploy and live measurements *(in review)*, demo video
 
 ## Known limitations (so far)
 

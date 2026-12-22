@@ -1,0 +1,26 @@
+{
+  "origin": "https://collab-board.avs-rasra99.workers.dev",
+  "date": "2026-12-22T18:19:18.771Z",
+  "samples": 40,
+  "editLatency": {
+    "median": 62,
+    "p95": 113,
+    "max": 130,
+    "n": 40
+  },
+  "load": {
+    "firstPaintMedian": 460,
+    "connectedMedian": 1243,
+    "transferredKB": 128,
+    "jsTransferredKB": 125
+  },
+  "offlineMerge": {
+    "median": 62,
+    "max": 137,
+    "n": 5
+  },
+  "tenCursors": {
+    "observerFps": 60,
+    "others": 9
+  }
+}
